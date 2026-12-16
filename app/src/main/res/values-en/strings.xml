@@ -1,0 +1,77 @@
+<resources>
+    <string name="open_settings">Open settings</string>
+    <string name="settings">Settings</string>
+    <string name="language">Language</string>
+    <string name="theme">Theme</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="start_scan">Scan</string>
+    <string name="stop_scan">Stop</string>
+    <string name="scanning">Scanning</string>
+    <plurals name="scan_count">
+        <item quantity="one">%1$d device</item>
+        <item quantity="other">%1$d devices</item>
+    </plurals>
+    <string name="scan_duration">Each scan lasts 30 seconds</string>
+    <string name="search_hint">No filter</string>
+    <string name="empty_title">No devices found</string>
+    <string name="empty_hint">Put your watch in advertising or pairing mode, then start a scan.</string>
+    <string name="scanning_hint">Listening for Bluetooth advertisements from nearby devices…</string>
+    <string name="no_match">No matching devices</string>
+    <string name="no_results">No devices found. Make sure your watch is advertising, then try again.</string>
+    <string name="ble_unsupported">This device does not support Bluetooth Low Energy.</string>
+    <string name="permission_hint">Allow precise location to receive BLE advertisements, including beacons. Android 12 and later also require the Nearby devices permission. The app does not read your GPS location.</string>
+    <string name="permission_denied">Required permissions are missing. Grant them in app settings.</string>
+    <string name="app_settings">App settings</string>
+    <string name="location_hint">Turn on location services so Android can return complete scan results.</string>
+    <string name="enable_bluetooth">Enable Bluetooth</string>
+    <string name="enable_location">Enable location</string>
+    <string name="scan_failed">Scan failed (error %1$d). Try again shortly.</string>
+    <string name="scan_unavailable">Scanning is unavailable. Check Bluetooth and try again.</string>
+    <string name="unknown_device">Unnamed device</string>
+    <string name="rssi">%1$d dBm</string>
+    <string name="connectable">Connectable</string>
+    <string name="not_connectable">Not connectable</string>
+    <string name="unknown_connectability">Connectability unknown</string>
+    <plurals name="packets">
+        <item quantity="one">%1$d packet</item>
+        <item quantity="other">%1$d packets</item>
+    </plurals>
+    <string name="advertised_services">Advertised service UUIDs</string>
+    <string name="raw_data">Latest advertisement · HEX</string>
+    <string name="no_data">No data</string>
+    <string name="connect">Connect</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="reconnect">Reconnect</string>
+    <string name="cancel">Cancel</string>
+    <string name="back">Back to scanner</string>
+    <string name="view_services">View services</string>
+    <string name="connecting">Connecting…</string>
+    <string name="discovering">Connected. Discovering GATT services…</string>
+    <string name="connected">Connected</string>
+    <string name="disconnected">Disconnected</string>
+    <string name="peer_disconnected">Device disconnected</string>
+    <string name="radio_lost">Check Bluetooth and permissions, then return to the scanner and try again.</string>
+    <string name="connect_failed">Could not connect. Scan again and retry.</string>
+    <string name="connect_timeout">Connection timed out. Make sure the device is still advertising.</string>
+    <string name="discovery_timeout">Service discovery timed out. Reconnect and try again.</string>
+    <string name="discovery_failed">Could not start service discovery. Reconnect and try again.</string>
+    <string name="gatt_error">GATT connection failed (status %1$d)</string>
+    <string name="discovery_error">Service discovery failed (status %1$d)</string>
+    <string name="gatt_title">GATT services</string>
+    <string name="gatt_summary">%1$s · %2$s</string>
+    <plurals name="gatt_service_count">
+        <item quantity="one">%1$d service</item>
+        <item quantity="other">%1$d services</item>
+    </plurals>
+    <string name="no_services">The device returned no visible GATT services.</string>
+    <string name="primary_service">Primary service</string>
+    <string name="secondary_service">Secondary service</string>
+    <string name="unknown_service">Unknown service</string>
+    <string name="unknown_characteristic">Unknown characteristic</string>
+    <plurals name="characteristic_count">
+        <item quantity="one">%1$d characteristic</item>
+        <item quantity="other">%1$d characteristics</item>
+    </plurals>
+    <string name="no_properties">No properties</string>
+</resources>
