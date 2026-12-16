@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ad_raw" translatable="false">RAW</string>
+    <string name="ad_len" translatable="false">LEN</string>
+    <string name="ad_type" translatable="false">TYPE</string>
+    <string name="ad_value" translatable="false">VALUE</string>
+    <string name="ad_dbm" translatable="false">%1$d dBm</string>
+    <string name="ad_device_type">设备类型</string>
+    <string name="ad_classic">经典蓝牙</string>
+    <string name="ad_dual">经典蓝牙和 LE</string>
+    <string name="ad_le">低功耗蓝牙（LE）</string>
+    <string name="ad_format">广播类型</string>
+    <string name="ad_legacy">传统广播（Legacy）</string>
+    <string name="ad_extended">扩展广播（Extended）</string>
+    <string name="ad_flags">标志位（Flags）</string>
+    <string name="ad_limited_discoverable">有限可发现</string>
+    <string name="ad_general_discoverable">一般可发现</string>
+    <string name="ad_no_bredr">不支持 BR/EDR</string>
+    <string name="ad_bredr_controller">控制器同时支持 LE 和 BR/EDR</string>
+    <string name="ad_bredr_host">主机同时支持 LE 和 BR/EDR</string>
+    <string name="ad_short_name">缩写本地名称</string>
+    <string name="ad_complete_name">完整本地名称</string>
+    <string name="ad_tx_power">发射功率</string>
+    <string name="ad_incomplete_uuids">不完整的 %1$d 位服务 UUID 列表</string>
+    <string name="ad_complete_uuids">完整的 %1$d 位服务 UUID 列表</string>
+    <string name="ad_solicitation">请求的 %1$d 位服务 UUID</string>
+    <string name="ad_service_data">%1$d 位 UUID 服务数据</string>
+    <string name="ad_manufacturer">厂商数据</string>
+    <string name="ad_connection_interval">连接间隔范围</string>
+    <string name="ad_appearance">设备外观</string>
+    <string name="ad_interval">广播间隔</string>
+    <string name="ad_role">LE 角色</string>
+    <string name="ad_uri" translatable="false">URI</string>
+    <string name="ad_unknown_type">未知广播类型</string>
+    <string name="ad_packet_truncated">系统报告广播数据已截断</string>
+    <string name="ad_field_truncated">字段已截断</string>
+    <string name="ad_raw_guide">LEN 是 TYPE 和 VALUE 合计的字节数。VALUE 按收到的字节顺序显示。</string>
+    <string name="ad_copy">复制原始数据</string>
+    <string name="ad_copied">已复制原始数据</string>
+</resources>

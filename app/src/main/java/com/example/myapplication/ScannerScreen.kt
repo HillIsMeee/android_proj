@@ -1,24 +1,30 @@
 package com.example.myapplication
 
-import androidx.compose.foundation.Image
+import android.content.res.Resources
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.res.ResourcesCompat
 import com.example.myapplication.ui.theme.BluetoothGradient
 import com.example.myapplication.ui.theme.MyApplicationTheme
 
@@ -35,7 +41,9 @@ internal fun ScannerScreen(
     onSettings: () -> Unit,
     onConnect: (Advertisement) -> Unit,
     modifier: Modifier = Modifier,
-    onOpenMenu: (() -> Unit)? = null
+    onOpenMenu: (() -> Unit)? = null,
+    filterHistory: List<String> = emptyList(),
+    onFilterCommitted: (String) -> Unit = {}
 ) {
     val action = when {
         scanning -> R.string.stop_scan
@@ -45,10 +53,15 @@ internal fun ScannerScreen(
     }
     val search = query.trim()
     val total by remember(results) { derivedStateOf { results.rows.size } }
-    val count by remember(results, search) {
-        derivedStateOf {
-            if (search.isEmpty()) total else results.rows.count { it.report.matches(search) }
+    val filteredRows = remember(results, search) {
+        // Forward signal updates to the adapter even when the matching row addresses stay the same.
+        derivedStateOf(neverEqualPolicy()) {
+            val rows = results.rows
+            if (search.isEmpty()) rows else rows.filter { it.report.matches(search) }
         }
+    }
+    val count by remember(filteredRows) {
+        derivedStateOf(structuralEqualityPolicy()) { filteredRows.value.size }
     }
     Column(modifier.fillMaxSize()) {
         Surface {
@@ -56,18 +69,7 @@ internal fun ScannerScreen(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Image(
-                    painterResource(R.drawable.ic_bluetooth), null,
-                    Modifier.size(36.dp)
-                )
-                Text(
-                    stringResource(R.string.app_name),
-                    Modifier.weight(1f).padding(start = 8.dp, end = 6.dp),
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    fontWeight = FontWeight.Bold
-                )
+                AppTitle(Modifier.weight(1f).padding(end = 8.dp))
                 Button(
                     onClick = onScan,
                     enabled = requirement != Requirement.Unsupported,
@@ -83,20 +85,13 @@ internal fun ScannerScreen(
         } else {
             HorizontalDivider(thickness = 2.dp)
         }
-        if (total > 0) {
-            TextField(
-                value = query,
-                onValueChange = onQueryChange,
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp),
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surface,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                    focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                    unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent
-                ),
-                placeholder = { Text(stringResource(R.string.search_hint)) }
+        if (total > 0 || query.isNotEmpty() || filterHistory.isNotEmpty()) {
+            DeviceFilterField(
+                query = query,
+                history = filterHistory,
+                onQueryChange = onQueryChange,
+                onQueryCommitted = onFilterCommitted,
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp)
             )
         }
         Row(
@@ -104,7 +99,11 @@ internal fun ScannerScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                pluralStringResource(R.plurals.scan_count, count, count),
+                stringResource(
+                    R.string.scan_count_summary,
+                    pluralStringResource(R.plurals.scan_count, count, count),
+                    total
+                ),
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
@@ -124,8 +123,43 @@ internal fun ScannerScreen(
             }
             if (count == 0) Caption(stringResource(R.string.no_match), Modifier.padding(horizontal = 16.dp))
             DeviceList(
-                results, search, connections, requirement == Requirement.Ready, onConnect,
+                results, filteredRows, connections, requirement == Requirement.Ready, onConnect,
                 Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppTitle(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val font = remember(context) {
+        try {
+            ResourcesCompat.getFont(context, R.font.katibeh_regular)?.let { FontFamily(it) }
+        } catch (_: Resources.NotFoundException) {
+            null
+        }
+    }
+    val title = stringResource(R.string.app_name)
+    Box(modifier, contentAlignment = Alignment.CenterStart) {
+        if (font != null) {
+            Text(
+                text = title,
+                // Katibeh reserves space below the Latin letters for longer descenders.
+                modifier = Modifier.offset(y = 10.dp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                autoSize = TextAutoSize.StepBased(minFontSize = 24.sp, maxFontSize = 40.sp, stepSize = 1.sp),
+                style = TextStyle(
+                    fontFamily = font,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                )
+            )
+        } else {
+            Icon(
+                painter = painterResource(R.drawable.hillbletool_wordmark),
+                contentDescription = title,
+                modifier = Modifier.width(144.dp).height(24.dp)
             )
         }
     }
@@ -166,7 +200,7 @@ private fun ScanHint(
         if (requirement == Requirement.Permissions) {
             TextButton(onClick = onSettings) { Text(stringResource(R.string.app_settings)) }
         } else if (requirement == Requirement.Ready) {
-            Caption(stringResource(R.string.scan_duration))
+            Caption(stringResource(R.string.scan_duration, SCAN_DURATION_MINUTES))
         }
     }
 }

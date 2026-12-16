@@ -21,10 +21,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.example.myapplication.ui.theme.MyApplicationTheme
 import kotlinx.coroutines.launch
 
@@ -74,6 +77,8 @@ class MainActivity : ComponentActivity() {
             val activeTheme = if (darkTheme) AppTheme.Dark else AppTheme.Light
             MyApplicationTheme(darkTheme = darkTheme, dynamicColor = false) {
                 var query by rememberSaveable { mutableStateOf("") }
+                val filterHistory = remember { FilterHistory(getSharedPreferences("settings", Context.MODE_PRIVATE)) }
+                LifecycleEventEffect(Lifecycle.Event.ON_STOP) { filterHistory.record(query) }
                 val drawer = rememberDrawerState(DrawerValue.Closed)
                 val scope = rememberCoroutineScope()
                 val openMenu: () -> Unit = { scope.launch { drawer.open() } }
@@ -112,10 +117,8 @@ class MainActivity : ComponentActivity() {
                                 query = query,
                                 onQueryChange = { query = it },
                                 onScan = {
-                                    if (ble.scanning) ble.stopScan() else {
-                                        query = ""
-                                        requestScan()
-                                    }
+                                    filterHistory.record(query)
+                                    if (ble.scanning) ble.stopScan() else requestScan()
                                 },
                                 onSettings = {
                                     scanSettings.launch(
@@ -123,9 +126,14 @@ class MainActivity : ComponentActivity() {
                                             .setData(Uri.fromParts("package", packageName, null))
                                     )
                                 },
-                                onConnect = ble::openDevice,
+                                onConnect = { device ->
+                                    filterHistory.record(query)
+                                    ble.openDevice(device)
+                                },
                                 modifier = Modifier.padding(padding),
-                                onOpenMenu = openMenu
+                                onOpenMenu = openMenu,
+                                filterHistory = filterHistory.entries,
+                                onFilterCommitted = filterHistory::record
                             )
                         } else {
                             DeviceScreen(
@@ -134,6 +142,9 @@ class MainActivity : ComponentActivity() {
                                 onBack = ble::showScanner,
                                 onDisconnect = { ble.disconnect(device.address) },
                                 onReconnect = { ble.openDevice(device) },
+                                onRead = { ble.readCharacteristic(device.address, it) },
+                                onReceive = { id, enabled -> ble.setReceiving(device.address, id, enabled) },
+                                onWrite = { id, mode, bytes -> ble.writeCharacteristic(device.address, id, mode, bytes) },
                                 modifier = Modifier.padding(padding),
                                 onOpenMenu = openMenu
                             )
@@ -163,10 +174,5 @@ class MainActivity : ComponentActivity() {
         } else {
             ble.refresh()
         }
-    }
-
-    override fun onStop() {
-        if (!isChangingConfigurations) ble.stopScan()
-        super.onStop()
     }
 }

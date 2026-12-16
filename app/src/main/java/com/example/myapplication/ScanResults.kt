@@ -24,12 +24,14 @@ internal class ScanResults {
         }
     }
 
-    fun setCachedName(address: String, name: String) {
+    fun setDeviceInfo(address: String, name: String?, type: Int?) {
         val row = byAddress[address] ?: return
-        if (row.latest.name == null) {
-            row.latest = row.latest.copy(name = name)
-            changed.add(row)
-        }
+        val latest = row.latest
+        val resolvedName = latest.name ?: name
+        val resolvedType = type ?: latest.deviceType
+        if (resolvedName == latest.name && resolvedType == latest.deviceType) return
+        row.latest = latest.copy(name = resolvedName, deviceType = resolvedType)
+        changed.add(row)
     }
 
     fun setScrolling(value: Boolean) {

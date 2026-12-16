@@ -1,11 +1,14 @@
 package com.example.myapplication
 
+import android.content.Context
 import android.content.res.ColorStateList
+import android.content.res.Resources
 import android.graphics.Typeface
 import android.graphics.drawable.ClipDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
+import android.util.AttributeSet
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
@@ -14,36 +17,57 @@ import android.view.ViewStub
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.annotation.FontRes
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.isVisible
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
+
+private const val MAX_FLING_DP_PER_SECOND = 2800
 
 @Composable
 internal fun DeviceList(
     results: ScanResults,
-    query: String,
+    filteredRows: State<List<ScanRow>>,
     connections: Map<String, Connection>,
     ready: Boolean,
     onConnect: (Advertisement) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    val appContext = LocalContext.current.applicationContext
+    val companies by produceState(emptyMap<Int, String>(), appContext) {
+        value = withContext(Dispatchers.IO) { appContext.loadBluetoothCompanies() }
+    }
+    var rawAdvertisement by remember { mutableStateOf<Advertisement?>(null) }
     AndroidView(
         // AndroidView does not clip partially visible RecyclerView rows to its Compose bounds.
         modifier = modifier.clipToBounds(),
         factory = { context ->
-            RecyclerView(context).apply {
+            (LayoutInflater.from(context).inflate(R.layout.scan_device_list, null) as DeviceRecyclerView).apply {
                 id = R.id.device_list
                 layoutManager = LinearLayoutManager(context)
-                val deviceAdapter = DeviceAdapter(colors)
+                val deviceAdapter = DeviceAdapter(context, colors, onShowRaw = { rawAdvertisement = it })
                 adapter = deviceAdapter
                 itemAnimator = null
                 setHasFixedSize(true)
@@ -60,38 +84,59 @@ internal fun DeviceList(
             results.setScrolling(false)
         },
         update = { view ->
-            // Observe scan batches here, outside the Compose header and search field.
-            val rows = results.rows
-            val devices = if (query.isEmpty()) rows else rows.filter { it.report.matches(query) }
             val adapter = view.adapter as DeviceAdapter
             adapter.ready = ready
             adapter.onConnect = onConnect
+            adapter.companies = companies
             adapter.active = connections.filterValues { it.state != LinkState.Disconnected }.keys
-            adapter.submit(view, devices)
+            adapter.submit(view, filteredRows.value)
         }
     )
+    rawAdvertisement?.let { advertisement ->
+        RawAdvertisingDialog(advertisement, onDismiss = { rawAdvertisement = null })
+    }
 }
 
-private class DeviceAdapter(private val colors: ColorScheme) : RecyclerView.Adapter<DeviceHolder>() {
-    private var rows = emptyList<ScanRow>()
+internal class DeviceRecyclerView(context: Context, attrs: AttributeSet?) : RecyclerView(context, attrs) {
+    private val flingLimit = (MAX_FLING_DP_PER_SECOND * resources.displayMetrics.density).roundToInt()
+
+    init {
+        verticalScrollbarPosition = View.SCROLLBAR_POSITION_RIGHT
+    }
+
+    override fun fling(velocityX: Int, velocityY: Int): Boolean =
+        super.fling(velocityX, velocityY.coerceIn(-flingLimit, flingLimit))
+}
+
+private object ScanRowDiff : DiffUtil.ItemCallback<ScanRow>() {
+    override fun areItemsTheSame(old: ScanRow, new: ScanRow) = old.address == new.address
+
+    // A scan row also carries a live report. Visible holders receive those updates separately.
+    override fun areContentsTheSame(old: ScanRow, new: ScanRow) = old === new
+}
+
+private class DeviceAdapter(
+    context: Context,
+    private val colors: ColorScheme,
+    private val onShowRaw: (Advertisement) -> Unit
+) : ListAdapter<ScanRow, DeviceHolder>(ScanRowDiff) {
+    private val nameTypeface = context.loadDeviceTypeface(R.font.katibeh_regular)
+    private val connectTypeface = context.loadDeviceTypeface(R.font.maple_mono_medium)
+    private var submittedRows = emptyList<ScanRow>()
     private val expanded = mutableSetOf<String>()
     private var prewarm: Runnable? = null
     var ready = false
     var active: Set<String> = emptySet()
+    var companies: Map<Int, String> = emptyMap()
     var onConnect: (Advertisement) -> Unit = {}
 
     fun submit(view: RecyclerView, devices: List<ScanRow>) {
-        if (devices !== rows && devices != rows) {
-            val previous = rows
-            rows = devices
-            val appended = devices.size > previous.size && devices.subList(0, previous.size) == previous
-            if (appended) {
-                notifyItemRangeInserted(previous.size, devices.size - previous.size)
-            } else {
-                // A new scan or a different search can replace the entire filtered set.
-                notifyDataSetChanged()
+        if (devices != submittedRows) {
+            submittedRows = devices
+            val wasEmpty = currentList.isEmpty()
+            submitList(devices) {
+                if (wasEmpty && currentList.isNotEmpty()) prewarmRows(view)
             }
-            if (previous.isEmpty() && devices.isNotEmpty()) prewarmRows(view)
         }
         for (index in 0 until view.childCount) {
             val holder = view.getChildViewHolder(view.getChildAt(index)) as DeviceHolder
@@ -99,8 +144,6 @@ private class DeviceAdapter(private val colors: ColorScheme) : RecyclerView.Adap
             if (position != RecyclerView.NO_POSITION) bind(holder, position)
         }
     }
-
-    override fun getItemCount() = rows.size
 
     // Prepare a few spare rows between frames before the first fling needs them.
     private fun prewarmRows(view: RecyclerView) {
@@ -131,15 +174,15 @@ private class DeviceAdapter(private val colors: ColorScheme) : RecyclerView.Adap
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): DeviceHolder {
         val view = LayoutInflater.from(parent.context).inflate(R.layout.scan_device, parent, false)
-        val holder = DeviceHolder(view, colors)
+        val holder = DeviceHolder(view, colors, nameTypeface, connectTypeface, onShowRaw)
         view.setOnClickListener {
             val position = holder.bindingAdapterPosition
-            val address = rows.getOrNull(position)?.address ?: return@setOnClickListener
+            val address = currentList.getOrNull(position)?.address ?: return@setOnClickListener
             if (!expanded.add(address)) expanded.remove(address)
             bind(holder, position)
         }
         holder.connect.setOnClickListener {
-            rows.getOrNull(holder.bindingAdapterPosition)?.let { onConnect(it.report) }
+            currentList.getOrNull(holder.bindingAdapterPosition)?.let { onConnect(it.report) }
         }
         return holder
     }
@@ -153,13 +196,20 @@ private class DeviceAdapter(private val colors: ColorScheme) : RecyclerView.Adap
     }
 
     private fun bind(holder: DeviceHolder, position: Int) {
-        val row = rows[position]
-        holder.bind(row.report, row.address in expanded, row.address in active, ready)
+        val row = getItem(position)
+        holder.bind(row.report, row.address in expanded, row.address in active, ready, companies)
     }
 }
 
-private class DeviceHolder(view: View, colors: ColorScheme) : RecyclerView.ViewHolder(view) {
+private class DeviceHolder(
+    view: View,
+    private val colors: ColorScheme,
+    private val nameTypeface: Typeface?,
+    private val connectTypeface: Typeface?,
+    private val onShowRaw: (Advertisement) -> Unit
+) : RecyclerView.ViewHolder(view) {
     val connect: Button = view.findViewById(R.id.device_connect)
+    private val defaultConnectTransformation = connect.transformationMethod
     private val name: TextView = view.findViewById(R.id.device_name)
     private val address: TextView = view.findViewById(R.id.device_address)
     private val signal: ImageView = view.findViewById(R.id.signal)
@@ -168,7 +218,8 @@ private class DeviceHolder(view: View, colors: ColorScheme) : RecyclerView.ViewH
     private val count: TextView = view.findViewById(R.id.packet_count)
     private val expand: ImageView = view.findViewById(R.id.expand)
     private val detailsStub: ViewStub = view.findViewById(R.id.advertising_data_stub)
-    private var details: TextView? = null
+    private var details: View? = null
+    private var displayedCompanies: Map<Int, String>? = null
     private var previous: Advertisement? = null
     private var wasActive = false
     private val resources = view.resources
@@ -190,8 +241,6 @@ private class DeviceHolder(view: View, colors: ColorScheme) : RecyclerView.ViewH
         view.background = background(colors.surface, 16)
         connect.background = background(colors.secondaryContainer, 24, colors.primaryContainer)
         connect.setTextColor(colors.onPrimaryContainer.toArgb())
-        connect.typeface = Typeface.DEFAULT
-        name.setTypeface(Typeface.DEFAULT, Typeface.BOLD)
         name.setTextColor(colors.onSurface.toArgb())
         listOf(address, rssi, status, count).forEach {
             it.typeface = Typeface.DEFAULT
@@ -207,10 +256,14 @@ private class DeviceHolder(view: View, colors: ColorScheme) : RecyclerView.ViewH
         signal.setImageDrawable(LayerDrawable(arrayOf(dim, ClipDrawable(bright, Gravity.LEFT, ClipDrawable.HORIZONTAL))))
     }
 
-    fun bind(device: Advertisement, expanded: Boolean, active: Boolean, ready: Boolean) {
+    fun bind(device: Advertisement, expanded: Boolean, active: Boolean, ready: Boolean, companies: Map<Int, String>) {
         val old = previous
         if (old == null || old.name != device.name) {
-            name.text = device.name ?: resources.getString(R.string.unknown_device)
+            val reportedName = device.name
+            val typeface = if (reportedName != null) nameTypeface else null
+            name.typeface = typeface ?: Typeface.DEFAULT_BOLD
+            name.textSize = if (typeface != null) 26f else 16f
+            name.text = reportedName ?: resources.getString(R.string.unknown_device)
         }
         if (old?.address != device.address) address.text = device.address
         if (old == null || old.connectable != device.connectable) {
@@ -221,6 +274,10 @@ private class DeviceHolder(view: View, colors: ColorScheme) : RecyclerView.ViewH
             })
         }
         if (old == null || wasActive != active) {
+            val typeface = if (active) null else connectTypeface
+            connect.typeface = typeface ?: Typeface.DEFAULT
+            connect.transformationMethod = if (active) defaultConnectTransformation else null
+            connect.textSize = if (typeface != null) 16f else 14f
             connect.setText(if (active) R.string.view_services else R.string.connect)
             wasActive = active
         }
@@ -237,30 +294,45 @@ private class DeviceHolder(view: View, colors: ColorScheme) : RecyclerView.ViewH
             count.text = resources.getQuantityString(R.plurals.packets, device.count, device.count)
         }
         if (expanded) {
-            val detailsView = details ?: (detailsStub.inflate() as TextView).also {
-                it.typeface = Typeface.DEFAULT
-                it.setTextColor(address.currentTextColor)
-                details = it
-            }
-            if (!detailsView.isVisible || old !== device) detailsView.text = buildString {
-                if (device.serviceUuids.isNotEmpty()) {
-                    appendLine(resources.getString(R.string.advertised_services))
-                    device.serviceUuids.forEach { appendLine(it) }
-                }
-                appendLine(resources.getString(R.string.raw_data))
-                append(device.raw?.hexDump().orEmpty().ifEmpty { resources.getString(R.string.no_data) })
-            }
-            if (!detailsView.isVisible) {
-                detailsView.isVisible = true
-                expand.rotation = 180f
-            }
+            showDetails(device, old, companies)
         } else {
             details?.takeIf { it.isVisible }?.let {
-                it.text = null
                 it.isVisible = false
+                it.findViewById<TextView>(R.id.advertising_summary).text = null
                 expand.rotation = 0f
             }
         }
         previous = device
     }
+
+    private fun showDetails(device: Advertisement, old: Advertisement?, companies: Map<Int, String>) {
+        val detailsView = details ?: detailsStub.inflate().also { inflated ->
+            inflated.findViewById<TextView>(R.id.advertising_summary).setTextColor(colors.onSurface.toArgb())
+            inflated.findViewById<Button>(R.id.advertising_raw).apply {
+                setTextColor(colors.primary.toArgb())
+                setOnClickListener { previous?.let(onShowRaw) }
+            }
+            details = inflated
+        }
+        // RSSI and packet counts can change without changing the contents of an advertisement.
+        if (!detailsView.isVisible || old == null || displayedCompanies !== companies ||
+            old.legacy != device.legacy || old.truncated != device.truncated || old.deviceType != device.deviceType ||
+            old.serviceUuids != device.serviceUuids || !old.raw.contentEquals(device.raw)
+        ) {
+            detailsView.findViewById<TextView>(R.id.advertising_summary).text =
+                device.advertisingSummary(resources, companies, colors.primary.toArgb())
+            detailsView.findViewById<Button>(R.id.advertising_raw).isVisible = device.raw?.isNotEmpty() == true
+            displayedCompanies = companies
+        }
+        if (!detailsView.isVisible) {
+            detailsView.isVisible = true
+            expand.rotation = 180f
+        }
+    }
+}
+
+private fun Context.loadDeviceTypeface(@FontRes font: Int): Typeface? = try {
+    ResourcesCompat.getFont(this, font)
+} catch (_: Resources.NotFoundException) {
+    null
 }

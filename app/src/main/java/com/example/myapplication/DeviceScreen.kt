@@ -10,10 +10,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -28,10 +31,15 @@ internal fun DeviceScreen(
     onBack: () -> Unit,
     onDisconnect: () -> Unit,
     onReconnect: () -> Unit,
+    onRead: (GattCharacteristicId) -> Unit,
+    onReceive: (GattCharacteristicId, Boolean) -> Unit,
+    onWrite: (GattCharacteristicId, GattWriteMode, ByteArray) -> Unit,
     modifier: Modifier = Modifier,
     onOpenMenu: (() -> Unit)? = null
 ) {
     val state = connection.state
+    var writeTarget by remember(device.address, state) { mutableStateOf<GattCharacteristicId?>(null) }
+    var receiveTarget by remember(device.address, state) { mutableStateOf<GattCharacteristicId?>(null) }
     val status = when (state) {
         LinkState.Connecting -> R.string.connecting
         LinkState.Discovering -> R.string.discovering
@@ -106,9 +114,35 @@ internal fun DeviceScreen(
                 }
                 if (connection.services.isEmpty()) item { Caption(stringResource(R.string.no_services)) }
                 itemsIndexed(connection.services) { index, service ->
-                    ServiceCard(service, initiallyExpanded = index == 0)
+                    ServiceCard(
+                        service, initiallyExpanded = index == 0, connection.pending, connection.transfers,
+                        onRead = onRead, onReceive = onReceive, onOpenWrite = { writeTarget = it },
+                        onOpenHistory = { receiveTarget = it }
+                    )
                 }
             }
+        }
+    }
+    receiveTarget?.let { id ->
+        val transfer = connection.transfers[id]
+        if (transfer != null) {
+            GattReceiveDialog(id, transfer.received, onDismiss = { receiveTarget = null })
+        }
+    }
+    writeTarget?.let { id ->
+        val service = connection.services.firstOrNull { it.uuid == id.serviceUuid && it.instanceId == id.serviceInstance }
+        val characteristic = service?.characteristics?.firstOrNull { it.uuid == id.uuid && it.instanceId == id.instance }
+        if (characteristic != null) {
+            GattWriteDialog(
+                characteristic = characteristic,
+                mtu = connection.mtu,
+                busy = connection.pending != null,
+                onDismiss = { writeTarget = null },
+                onSend = { mode, value ->
+                    writeTarget = null
+                    onWrite(id, mode, value)
+                }
+            )
         }
     }
 }
@@ -117,9 +151,15 @@ internal fun DeviceScreen(
 private fun ServiceCard(
     service: GattService,
     initiallyExpanded: Boolean,
+    pending: GattOperation?,
+    transfers: Map<GattCharacteristicId, GattTransfer>,
+    onRead: (GattCharacteristicId) -> Unit,
+    onReceive: (GattCharacteristicId, Boolean) -> Unit,
+    onOpenWrite: (GattCharacteristicId) -> Unit,
+    onOpenHistory: (GattCharacteristicId) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var expanded by rememberSaveable(service.uuid) { mutableStateOf(initiallyExpanded) }
+    var expanded by rememberSaveable(service.uuid, service.instanceId) { mutableStateOf(initiallyExpanded) }
     Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
         Column {
             Column(
@@ -134,7 +174,7 @@ private fun ServiceCard(
                     )
                     Chevron(expanded)
                 }
-                Caption(service.uuid.toString())
+                Caption(service.uuid.gattDisplay())
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Caption(stringResource(if (service.primary) R.string.primary_service else R.string.secondary_service))
                     val count = service.characteristics.size
@@ -144,26 +184,105 @@ private fun ServiceCard(
             if (expanded) {
                 service.characteristics.forEach { characteristic ->
                     HorizontalDivider()
-                    SelectionContainer {
-                        Column(
-                            Modifier.fillMaxWidth().padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Text(
-                                characteristic.uuid.assignedName ?: stringResource(R.string.unknown_characteristic),
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                            Caption(characteristic.uuid.toString())
-                            Text(
-                                characteristic.propertyNames.joinToString("  ·  ")
-                                    .ifEmpty { stringResource(R.string.no_properties) },
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.secondary
-                            )
-                        }
+                    val id = service.idOf(characteristic)
+                    CharacteristicControls(
+                        characteristic, transfers[id], enabled = pending == null, working = pending?.characteristic == id,
+                        onRead = { onRead(id) }, onReceive = { onReceive(id, it) }, onOpenWrite = { onOpenWrite(id) },
+                        onOpenHistory = { onOpenHistory(id) },
+                        modifier = Modifier.fillMaxWidth().padding(14.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CharacteristicControls(
+    characteristic: GattCharacteristic,
+    transfer: GattTransfer?,
+    enabled: Boolean,
+    working: Boolean,
+    onRead: () -> Unit,
+    onReceive: (Boolean) -> Unit,
+    onOpenWrite: () -> Unit,
+    onOpenHistory: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val receiving = transfer?.receiving == true
+    val received = transfer?.received.orEmpty()
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        SelectionContainer {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(
+                    characteristic.uuid.assignedName ?: stringResource(R.string.unknown_characteristic),
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Caption(characteristic.uuid.gattDisplay())
+                Text(
+                    characteristic.propertyNames.joinToString("  ·  ")
+                        .ifEmpty { stringResource(R.string.no_properties) },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                if (characteristic.descriptors.isNotEmpty()) {
+                    Text(stringResource(R.string.gatt_descriptors), style = MaterialTheme.typography.labelMedium)
+                    characteristic.descriptors.forEach { descriptor ->
+                        val uuid = descriptor.gattDisplay()
+                        Caption(descriptor.assignedName?.let { "$it · $uuid" } ?: uuid)
                     }
                 }
             }
         }
+        if (receiving || received.isNotEmpty()) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(10.dp),
+                color = Color.Gray.copy(alpha = 0.16f).compositeOver(MaterialTheme.colorScheme.surface),
+                contentColor = MaterialTheme.colorScheme.onSurface
+            ) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Column(
+                        Modifier.weight(1f).padding(start = 12.dp, top = 10.dp, bottom = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Caption(stringResource(R.string.gatt_receive_history))
+                        if (received.isEmpty()) Caption(stringResource(R.string.gatt_waiting_for_data))
+                        received.takeLast(3).forEach { value ->
+                            Text(
+                                value.ifEmpty { stringResource(R.string.gatt_empty_value) },
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    IconButton(onClick = onOpenHistory) {
+                        Icon(
+                            painterResource(R.drawable.ic_expand),
+                            contentDescription = stringResource(R.string.gatt_expand_received),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        }
+        if (characteristic.canRead || characteristic.canReceive || characteristic.writeModes.isNotEmpty()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                if (characteristic.canRead) {
+                    TextButton(onClick = onRead, enabled = enabled) { Text(stringResource(R.string.gatt_read)) }
+                }
+                if (characteristic.canReceive) {
+                    val action = if (receiving) R.string.gatt_stop_receiving else R.string.gatt_receive
+                    TextButton(onClick = { onReceive(!receiving) }, enabled = enabled) { Text(stringResource(action)) }
+                }
+                if (characteristic.writeModes.isNotEmpty()) {
+                    TextButton(onClick = onOpenWrite, enabled = enabled) { Text(stringResource(R.string.gatt_send)) }
+                }
+                if (working) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            }
+        }
+        if (transfer?.sent == true) Caption(stringResource(R.string.gatt_sent))
+        transfer?.error?.let { Text(it.text(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
     }
 }

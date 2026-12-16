@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gatt_read">读取</string>
+    <string name="gatt_receive">接收</string>
+    <string name="gatt_stop_receiving">停止接收</string>
+    <string name="gatt_send">发送</string>
+    <string name="gatt_send_title">发送到 %1$s</string>
+    <string name="gatt_write_request">有响应</string>
+    <string name="gatt_write_command">无响应</string>
+    <string name="gatt_write_signed">签名写入</string>
+    <string name="gatt_payload">发送数据</string>
+    <string name="gatt_hex" translatable="false">HEX</string>
+    <string name="gatt_utf8" translatable="false">UTF-8</string>
+    <string name="gatt_hex_invalid">请输入成对的十六进制字符，可用空格分隔。</string>
+    <string name="gatt_write_limit">%1$d / %2$d 字节</string>
+    <string name="gatt_empty_value">收到空数据</string>
+    <string name="gatt_receive_history">接收记录</string>
+    <string name="gatt_expand_received">展开接收记录</string>
+    <string name="gatt_close_received">关闭接收记录</string>
+    <string name="gatt_waiting_for_data">等待接收数据…</string>
+    <string name="gatt_sent">已发送</string>
+    <string name="gatt_descriptors">描述符</string>
+    <string name="gatt_action_busy">此设备正在处理另一项 GATT 操作。</string>
+    <string name="gatt_action_failed">无法执行此 GATT 操作。</string>
+    <string name="gatt_action_status">GATT 操作失败（状态 %1$d）。</string>
+    <string name="gatt_action_timeout">GATT 操作超时，请重新连接。</string>
+</resources>

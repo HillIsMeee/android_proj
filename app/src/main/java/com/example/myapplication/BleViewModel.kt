@@ -7,12 +7,11 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCallback
+import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
-import android.bluetooth.le.BluetoothLeScanner
-import android.bluetooth.le.ScanCallback
-import android.bluetooth.le.ScanResult
-import android.bluetooth.le.ScanSettings
+import android.bluetooth.BluetoothStatusCodes
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -22,6 +21,7 @@ import android.location.LocationManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -29,10 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 internal enum class Requirement { Unsupported, Permissions, Bluetooth, Location, Ready }
 
@@ -45,24 +41,36 @@ internal val blePermissions = buildList {
     add(Manifest.permission.ACCESS_FINE_LOCATION)
 }.toTypedArray()
 
+@SuppressLint("MissingPermission")
+internal fun Context.scanRequirement(): Requirement {
+    val adapter = getSystemService(BluetoothManager::class.java)?.adapter
+    return when {
+        adapter == null || !packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE) ->
+            Requirement.Unsupported
+        blePermissions.any { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED } ->
+            Requirement.Permissions
+        !adapter.isEnabled -> Requirement.Bluetooth
+        getSystemService(LocationManager::class.java)?.let {
+            LocationManagerCompat.isLocationEnabled(it)
+        } != true -> Requirement.Location
+        else -> Requirement.Ready
+    }
+}
+
 // Check permissions before starting each operation. They can also be revoked mid-session.
 @SuppressLint("MissingPermission")
 internal class BleViewModel(private val app: Application) : AndroidViewModel(app) {
-    private val adapter = app.getSystemService(BluetoothManager::class.java)?.adapter
+    private val scan = (app as HillBleApplication).scan
     private val main = Handler(Looper.getMainLooper())
-    private val nameDispatcher = Dispatchers.IO.limitedParallelism(2)
-    private val devices = mutableMapOf<String, BluetoothDevice>()
-    val results = ScanResults()
     private val clients = mutableMapOf<String, BluetoothGatt>()
     private val links = mutableStateMapOf<String, Connection>()
-    private var scanner: BluetoothLeScanner? = null
-    private var callback: ScanCallback? = null
+    private val negotiatingMtu = mutableSetOf<BluetoothGatt>()
+    private val deferredDiscovery = mutableSetOf<BluetoothGatt>()
 
-    var requirement by mutableStateOf(checkRequirement())
-        private set
-    var scanning by mutableStateOf(false)
-        private set
-    var scanError by mutableStateOf<BleError?>(null)
+    val results: ScanResults get() = scan.results
+    val scanning: Boolean get() = scan.scanning
+    val scanError: BleError? get() = scan.error
+    var requirement by mutableStateOf(app.scanRequirement())
         private set
     var selected by mutableStateOf<Advertisement?>(null)
         private set
@@ -79,21 +87,9 @@ internal class BleViewModel(private val app: Application) : AndroidViewModel(app
         ContextCompat.registerReceiver(app, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
     }
 
-    private fun checkRequirement(): Requirement = when {
-        adapter == null || !app.packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE) ->
-            Requirement.Unsupported
-        blePermissions.any { app.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED } ->
-            Requirement.Permissions
-        !adapter.isEnabled -> Requirement.Bluetooth
-        app.getSystemService(LocationManager::class.java)?.let {
-            LocationManagerCompat.isLocationEnabled(it)
-        } != true ->
-            Requirement.Location
-        else -> Requirement.Ready
-    }
-
     fun refresh() {
-        requirement = checkRequirement()
+        scan.finishIfExpired()
+        requirement = app.scanRequirement()
         if (requirement != Requirement.Ready) {
             stopScan()
             if (requirement != Requirement.Location) {
@@ -102,115 +98,18 @@ internal class BleViewModel(private val app: Application) : AndroidViewModel(app
         }
     }
 
-    private val publish = object : Runnable {
-        override fun run() {
-            results.publish()
-            if (scanning) main.postDelayed(this, 500)
-        }
-    }
-    private val scanTimeout = Runnable {
-        stopScan()
-        if (results.rows.isEmpty()) scanError = BleError(R.string.no_results)
-    }
-
     fun startScan() {
         refresh()
         if (scanning || requirement != Requirement.Ready) return
-        scanError = null
-        val listener = object : ScanCallback() {
-            override fun onScanResult(callbackType: Int, result: ScanResult) {
-                if (callback !== this) return
-                val address = result.device.address
-                val firstReport = devices.put(address, result.device) == null
-                val record = result.scanRecord
-                val name = record?.deviceName?.takeIf { it.isNotBlank() }
-                val packet = Advertisement(
-                    address = address,
-                    name = name,
-                    rssi = result.rssi,
-                    connectable = if (Build.VERSION.SDK_INT >= 26) result.isConnectable else null,
-                    serviceUuids = record?.serviceUuids.orEmpty(),
-                    raw = record?.bytes
-                )
-                results.record(packet)
-                if (firstReport && name == null) {
-                    // BluetoothDevice.getName() can block on a Binder call.
-                    val session = this
-                    viewModelScope.launch {
-                        val cached = withContext(nameDispatcher) { cachedName(result.device) }
-                        if (cached != null && callback === session) results.setCachedName(address, cached)
-                    }
-                }
-            }
-
-            override fun onBatchScanResults(results: MutableList<ScanResult>) {
-                results.forEach { onScanResult(ScanSettings.CALLBACK_TYPE_ALL_MATCHES, it) }
-            }
-
-            override fun onScanFailed(errorCode: Int) {
-                if (callback !== this) return
-                stopScan()
-                scanError = BleError(R.string.scan_failed, errorCode)
-            }
-        }
-        try {
-            val bleScanner = adapter?.bluetoothLeScanner
-            if (bleScanner == null) {
-                scanError = BleError(R.string.scan_unavailable)
-                return
-            }
-            val settings = ScanSettings.Builder().apply {
-                setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
-                if (Build.VERSION.SDK_INT >= 26 && adapter.isLeExtendedAdvertisingSupported) {
-                    setLegacy(false)
-                    setPhy(ScanSettings.PHY_LE_ALL_SUPPORTED)
-                }
-            }.build()
-            results.reset(clients.keys)
-            devices.keys.retainAll(clients.keys)
-            links.keys.retainAll(clients.keys)
-            scanner = bleScanner
-            callback = listener
-            scanning = true
-            bleScanner.startScan(null, settings, listener)
-            main.postDelayed(publish, 200)
-            main.postDelayed(scanTimeout, 30_000)
-        } catch (_: SecurityException) {
-            stopScan()
-            scanError = BleError(R.string.permission_denied)
-        } catch (_: IllegalStateException) {
-            stopScan()
-            scanError = BleError(R.string.scan_unavailable)
-        }
+        links.keys.retainAll(clients.keys)
+        scan.requestStart(clients.keys)
     }
 
-    private fun cachedName(device: BluetoothDevice): String? = try {
-        device.name?.takeIf { it.isNotBlank() }
-    } catch (_: SecurityException) {
-        null
-    }
-
-    fun stopScan() {
-        val listener = callback ?: return
-        callback = null
-        scanning = false
-        main.removeCallbacks(scanTimeout)
-        main.removeCallbacks(publish)
-        results.publish(force = true)
-        try {
-            scanner?.stopScan(listener)
-        } catch (_: SecurityException) {
-            scanError = BleError(R.string.permission_denied)
-        } catch (_: IllegalStateException) {
-            // Bluetooth was turned off during scanning.
-        }
-        scanner = null
-    }
+    fun stopScan() = scan.stop()
 
     fun openDevice(report: Advertisement) {
         val address = report.address
         if (report.connectable == false && address !in clients) return
-        stopScan()
         selected = report
         if (address in clients) return
         refresh()
@@ -221,7 +120,7 @@ internal class BleViewModel(private val app: Application) : AndroidViewModel(app
         links[address] = Connection(LinkState.Connecting)
         try {
             @Suppress("DEPRECATION") // This overload supports API 24 through 37.
-            val gatt = devices[address]?.connectGatt(app, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+            val gatt = scan.device(address)?.connectGatt(app, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
             if (gatt == null) {
                 disconnect(address, BleError(R.string.connect_failed))
                 return
@@ -237,13 +136,143 @@ internal class BleViewModel(private val app: Application) : AndroidViewModel(app
         selected = null
     }
 
+    fun readCharacteristic(address: String, id: GattCharacteristicId) {
+        startOperation(address, id, GattAction.Read) { gatt, characteristic ->
+            characteristic.properties and BluetoothGattCharacteristic.PROPERTY_READ != 0 &&
+                gatt.readCharacteristic(characteristic)
+        }
+    }
+
+    fun writeCharacteristic(address: String, id: GattCharacteristicId, mode: GattWriteMode, bytes: ByteArray) {
+        val connection = links[address] ?: return
+        startOperation(address, id, GattAction.Write) { gatt, characteristic ->
+            characteristic.properties and mode.property != 0 && bytes.size in 1..mode.valueLimit(connection.mtu) &&
+                gatt.sendValue(characteristic, mode, bytes)
+        }
+    }
+
+    fun setReceiving(address: String, id: GattCharacteristicId, enabled: Boolean) {
+        val active = links[address]?.transfers?.get(id)?.receiving == true
+        if (active == enabled) return
+        val action = if (enabled) GattAction.EnableUpdates else GattAction.DisableUpdates
+        startOperation(address, id, action) { gatt, characteristic ->
+            val descriptor = characteristic.getDescriptor(clientConfigurationUuid) ?: return@startOperation false
+            val value = when {
+                !enabled -> BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE
+                characteristic.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0 ->
+                    BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                characteristic.properties and BluetoothGattCharacteristic.PROPERTY_INDICATE != 0 ->
+                    BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
+                else -> return@startOperation false
+            }
+            gatt.setCharacteristicNotification(characteristic, enabled) && gatt.sendDescriptor(descriptor, value)
+        }
+    }
+
+    private fun startOperation(
+        address: String,
+        id: GattCharacteristicId,
+        action: GattAction,
+        start: (BluetoothGatt, BluetoothGattCharacteristic) -> Boolean
+    ) {
+        val gatt = clients[address] ?: return
+        val connection = links[address]?.takeIf { it.state == LinkState.Connected } ?: return
+        val transfer = connection.transfers[id] ?: GattTransfer(id)
+        if (connection.pending != null) {
+            links[address] = connection.copy(transfers = connection.transfers +
+                (id to transfer.copy(error = BleError(R.string.gatt_action_busy))))
+            return
+        }
+        val operation = GattOperation(id, action)
+        links[address] = connection.copy(
+            pending = operation,
+            transfers = connection.transfers + (id to transfer.copy(error = null, sent = false))
+        )
+        val characteristic = gatt.findCharacteristic(id)
+        val error = try {
+            if (characteristic != null && start(gatt, characteristic)) {
+                setTimeout(gatt, R.string.gatt_action_timeout)
+                return
+            }
+            BleError(R.string.gatt_action_failed)
+        } catch (_: SecurityException) {
+            BleError(R.string.permission_denied)
+        } catch (_: IllegalStateException) {
+            BleError(R.string.gatt_action_failed)
+        }
+        completeOperation(gatt, operation, characteristic, error)
+    }
+
+    private fun completeOperation(
+        gatt: BluetoothGatt,
+        operation: GattOperation,
+        characteristic: BluetoothGattCharacteristic?,
+        error: BleError?,
+        value: ByteArray? = null
+    ) {
+        val address = gatt.device.address
+        val connection = links[address] ?: return
+        if (clients[address] !== gatt || connection.pending != operation) return
+        main.removeCallbacksAndMessages(gatt)
+        val transfer = connection.transfers[operation.characteristic] ?: GattTransfer(operation.characteristic)
+        val subscription = when (operation.action) {
+            GattAction.EnableUpdates -> true
+            GattAction.DisableUpdates -> false
+            else -> null
+        }
+        if (error != null && subscription != null && characteristic != null) {
+            try {
+                gatt.setCharacteristicNotification(characteristic, transfer.receiving)
+            } catch (_: SecurityException) {
+                // The operating system may have revoked Bluetooth access.
+            } catch (_: IllegalStateException) {
+                // The connection may have closed during this request.
+            }
+        }
+        if (error == null && value != null) transfer.recordReceived(value)
+        if (error == null && subscription == false) transfer.finishReceiving()
+        val updated = transfer.copy(
+            receiving = if (error == null && subscription != null) subscription else transfer.receiving,
+            sent = error == null && operation.action == GattAction.Write,
+            error = error
+        )
+        links[address] = connection.copy(pending = null, transfers = connection.transfers + (operation.characteristic to updated))
+        if (deferredDiscovery.remove(gatt)) discover(gatt)
+    }
+
+    private fun characteristicResult(
+        gatt: BluetoothGatt,
+        characteristic: BluetoothGattCharacteristic,
+        action: GattAction,
+        status: Int,
+        value: ByteArray? = null
+    ) {
+        val id = characteristic.operationId() ?: return
+        val error = if (status == BluetoothGatt.GATT_SUCCESS) null else BleError(R.string.gatt_action_status, status)
+        completeOperation(gatt, GattOperation(id, action), characteristic, error, value)
+    }
+
+    private fun receiveValue(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray) {
+        val address = gatt.device.address
+        if (clients[address] !== gatt) return
+        val connection = links[address]?.takeIf { it.state == LinkState.Connected } ?: return
+        val id = characteristic.operationId() ?: return
+        val transfer = connection.transfers[id]
+        if (transfer != null) {
+            transfer.recordReceived(value)
+        } else {
+            val first = GattTransfer(id).apply { recordReceived(value) }
+            links[address] = connection.copy(transfers = connection.transfers + (id to first))
+        }
+    }
+
     private fun setTimeout(gatt: BluetoothGatt, message: Int) {
         main.removeCallbacksAndMessages(gatt)
         main.postAtTime({
             if (clients[gatt.device.address] === gatt) {
                 disconnect(gatt.device.address, BleError(message))
             }
-        }, gatt, android.os.SystemClock.uptimeMillis() + 15_000)
+        }, gatt, SystemClock.uptimeMillis() + 15_000)
     }
 
     // Binder callbacks may arrive after closing a client or reconnecting to the same address.
@@ -257,14 +286,28 @@ internal class BleViewModel(private val app: Application) : AndroidViewModel(app
                         disconnect(address, BleError(R.string.gatt_error, status))
                     newState == BluetoothProfile.STATE_DISCONNECTED ->
                         disconnect(address, BleError(R.string.peer_disconnected))
-                    newState == BluetoothProfile.STATE_CONNECTED -> discover(gatt)
+                    newState == BluetoothProfile.STATE_CONNECTED && links[address]?.state == LinkState.Connecting ->
+                        requestMtu(gatt)
                 }
             }
         }
 
         override fun onServiceChanged(gatt: BluetoothGatt) {
             main.post {
-                if (clients[gatt.device.address] === gatt) discover(gatt)
+                val address = gatt.device.address
+                if (clients[address] !== gatt || links[address]?.state != LinkState.Connected) return@post
+                if (links[address]?.pending != null) deferredDiscovery.add(gatt) else discover(gatt)
+            }
+        }
+
+        override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
+            main.post {
+                val address = gatt.device.address
+                if (clients[address] !== gatt) return@post
+                if (status == BluetoothGatt.GATT_SUCCESS) {
+                    links[address]?.let { links[address] = it.copy(mtu = mtu.coerceAtLeast(23)) }
+                }
+                if (negotiatingMtu.remove(gatt)) discover(gatt)
             }
         }
 
@@ -278,14 +321,71 @@ internal class BleViewModel(private val app: Application) : AndroidViewModel(app
                     return@post
                 }
                 val services = gatt.services.map { it.toGattService() }
-                links[address] = Connection(LinkState.Connected, services)
+                links[address] = Connection(LinkState.Connected, services, mtu = links[address]?.mtu ?: 23)
             }
+        }
+
+        override fun onCharacteristicRead(
+            gatt: BluetoothGatt,
+            characteristic: BluetoothGattCharacteristic,
+            value: ByteArray,
+            status: Int
+        ) {
+            val data = value.copyOf()
+            main.post { characteristicResult(gatt, characteristic, GattAction.Read, status, data) }
+        }
+
+        @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+        override fun onCharacteristicRead(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
+            if (Build.VERSION.SDK_INT >= 33) return
+            onCharacteristicRead(gatt, characteristic, characteristic.value ?: byteArrayOf(), status)
+        }
+
+        override fun onCharacteristicWrite(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
+            main.post { characteristicResult(gatt, characteristic, GattAction.Write, status) }
+        }
+
+        override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray) {
+            val data = value.copyOf()
+            main.post { receiveValue(gatt, characteristic, data) }
+        }
+
+        @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+        override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
+            if (Build.VERSION.SDK_INT >= 33) return
+            onCharacteristicChanged(gatt, characteristic, characteristic.value ?: byteArrayOf())
+        }
+
+        override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
+            if (descriptor.uuid != clientConfigurationUuid) return
+            main.post {
+                val action = links[gatt.device.address]?.pending?.action
+                if (action == GattAction.EnableUpdates || action == GattAction.DisableUpdates) {
+                    characteristicResult(gatt, descriptor.characteristic, action, status)
+                }
+            }
+        }
+    }
+
+    private fun requestMtu(gatt: BluetoothGatt) {
+        val address = gatt.device.address
+        links[address] = Connection(LinkState.Discovering)
+        main.removeCallbacksAndMessages(gatt)
+        try {
+            if (gatt.requestMtu(517)) {
+                negotiatingMtu.add(gatt)
+                main.postAtTime({ if (negotiatingMtu.remove(gatt)) discover(gatt) }, gatt, SystemClock.uptimeMillis() + 3_000)
+            } else {
+                discover(gatt)
+            }
+        } catch (_: SecurityException) {
+            disconnect(address, BleError(R.string.permission_denied))
         }
     }
 
     private fun discover(gatt: BluetoothGatt) {
         val address = gatt.device.address
-        links[address] = Connection(LinkState.Discovering)
+        links[address] = Connection(LinkState.Discovering, mtu = links[address]?.mtu ?: 23)
         setTimeout(gatt, R.string.discovery_timeout)
         try {
             if (!gatt.discoverServices()) disconnect(address, BleError(R.string.discovery_failed))
@@ -297,6 +397,8 @@ internal class BleViewModel(private val app: Application) : AndroidViewModel(app
     fun disconnect(address: String, error: BleError? = null) {
         links[address] = Connection(LinkState.Disconnected, error = error)
         val gatt = clients.remove(address) ?: return
+        negotiatingMtu.remove(gatt)
+        deferredDiscovery.remove(gatt)
         main.removeCallbacksAndMessages(gatt)
         try {
             try {
@@ -311,8 +413,34 @@ internal class BleViewModel(private val app: Application) : AndroidViewModel(app
 
     override fun onCleared() {
         app.unregisterReceiver(receiver)
-        stopScan()
         clients.keys.toList().forEach { disconnect(it) }
         main.removeCallbacksAndMessages(null)
     }
+}
+
+private fun BluetoothGatt.findCharacteristic(id: GattCharacteristicId): BluetoothGattCharacteristic? =
+    services.firstOrNull { it.uuid == id.serviceUuid && it.instanceId == id.serviceInstance }
+        ?.characteristics?.firstOrNull { it.uuid == id.uuid && it.instanceId == id.instance }
+
+private fun BluetoothGattCharacteristic.operationId(): GattCharacteristicId? = service?.let {
+    GattCharacteristicId(it.uuid, it.instanceId, uuid, instanceId)
+}
+
+@SuppressLint("MissingPermission")
+@Suppress("DEPRECATION")
+private fun BluetoothGatt.sendValue(characteristic: BluetoothGattCharacteristic, mode: GattWriteMode, value: ByteArray): Boolean {
+    if (Build.VERSION.SDK_INT >= 33) {
+        return writeCharacteristic(characteristic, value, mode.type) == BluetoothStatusCodes.SUCCESS
+    }
+    characteristic.writeType = mode.type
+    characteristic.value = value
+    return writeCharacteristic(characteristic)
+}
+
+@SuppressLint("MissingPermission")
+@Suppress("DEPRECATION")
+private fun BluetoothGatt.sendDescriptor(descriptor: BluetoothGattDescriptor, value: ByteArray): Boolean {
+    if (Build.VERSION.SDK_INT >= 33) return writeDescriptor(descriptor, value) == BluetoothStatusCodes.SUCCESS
+    descriptor.value = value
+    return writeDescriptor(descriptor)
 }

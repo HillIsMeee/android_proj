@@ -58,11 +58,11 @@ class ScanResultsTest {
     fun cachedName_doesNotReplaceBroadcastNameOrIncrementCount() {
         val results = ScanResults()
         results.record(beacon)
-        results.setCachedName(beacon.address, "Cached")
+        results.setDeviceInfo(beacon.address, "Cached", null)
         results.publish()
         assertEquals(beacon.copy(name = "Cached"), results.rows.single().report)
         results.record(beacon.copy(name = "Broadcast"))
-        results.setCachedName(beacon.address, "Stale")
+        results.setDeviceInfo(beacon.address, "Stale", null)
         results.publish()
         assertEquals(beacon.copy(name = "Broadcast", count = 2), results.rows.single().report)
     }

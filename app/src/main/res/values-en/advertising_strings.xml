@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ad_device_type">Device type</string>
+    <string name="ad_classic">Classic Bluetooth</string>
+    <string name="ad_dual">Classic Bluetooth and LE</string>
+    <string name="ad_le">Bluetooth Low Energy</string>
+    <string name="ad_format">Advertising type</string>
+    <string name="ad_legacy">Legacy</string>
+    <string name="ad_extended">Extended</string>
+    <string name="ad_flags">Flags</string>
+    <string name="ad_limited_discoverable">Limited discoverable</string>
+    <string name="ad_general_discoverable">General discoverable</string>
+    <string name="ad_no_bredr">BR/EDR not supported</string>
+    <string name="ad_bredr_controller">Controller supports LE and BR/EDR simultaneously</string>
+    <string name="ad_bredr_host">Host supports LE and BR/EDR simultaneously</string>
+    <string name="ad_short_name">Shortened local name</string>
+    <string name="ad_complete_name">Complete local name</string>
+    <string name="ad_tx_power">TX power</string>
+    <string name="ad_incomplete_uuids">Incomplete list of %1$d-bit service UUIDs</string>
+    <string name="ad_complete_uuids">Complete list of %1$d-bit service UUIDs</string>
+    <string name="ad_solicitation">Solicited %1$d-bit service UUIDs</string>
+    <string name="ad_service_data">Service data with %1$d-bit UUID</string>
+    <string name="ad_manufacturer">Manufacturer data</string>
+    <string name="ad_connection_interval">Connection interval range</string>
+    <string name="ad_appearance">Appearance</string>
+    <string name="ad_interval">Advertising interval</string>
+    <string name="ad_role">LE role</string>
+    <string name="ad_unknown_type">Unknown advertising type</string>
+    <string name="ad_packet_truncated">Android reported truncated advertising data</string>
+    <string name="ad_field_truncated">Truncated field</string>
+    <string name="ad_raw_guide">LEN is the byte count of TYPE plus VALUE. VALUE shows bytes in received order.</string>
+    <string name="ad_copy">Copy raw data</string>
+    <string name="ad_copied">Raw data copied</string>
+</resources>

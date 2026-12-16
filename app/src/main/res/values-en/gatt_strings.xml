@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gatt_read">Read</string>
+    <string name="gatt_receive">Receive</string>
+    <string name="gatt_stop_receiving">Stop receiving</string>
+    <string name="gatt_send">Send</string>
+    <string name="gatt_send_title">Send to %1$s</string>
+    <string name="gatt_write_request">With response</string>
+    <string name="gatt_write_command">Without response</string>
+    <string name="gatt_write_signed">Signed write</string>
+    <string name="gatt_payload">Data to send</string>
+    <string name="gatt_hex_invalid">Enter pairs of hexadecimal digits. Spaces are allowed.</string>
+    <string name="gatt_write_limit">%1$d / %2$d bytes</string>
+    <string name="gatt_empty_value">Received empty data</string>
+    <string name="gatt_receive_history">Received data</string>
+    <string name="gatt_expand_received">Expand received data</string>
+    <string name="gatt_close_received">Close received data</string>
+    <string name="gatt_waiting_for_data">Waiting for data…</string>
+    <string name="gatt_sent">Sent</string>
+    <string name="gatt_descriptors">Descriptors</string>
+    <string name="gatt_action_busy">This device is processing another GATT operation.</string>
+    <string name="gatt_action_failed">Could not perform the GATT operation.</string>
+    <string name="gatt_action_status">GATT operation failed (status %1$d).</string>
+    <string name="gatt_action_timeout">The GATT operation timed out. Reconnect to try again.</string>
+</resources>

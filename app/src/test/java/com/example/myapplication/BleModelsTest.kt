@@ -39,6 +39,23 @@ class BleModelsTest {
     }
 
     @Test
+    fun gattDisplay_shortensOnlyBluetoothBaseUuids() {
+        assertEquals("0x5501", UUID.fromString("00005501-0000-1000-8000-00805f9b34fb").gattDisplay())
+        assertEquals("0x0001ABCD", UUID.fromString("0001abcd-0000-1000-8000-00805f9b34fb").gattDisplay())
+        val custom = "00005501-1234-1000-8000-00805f9b34fb"
+        assertEquals(custom, UUID.fromString(custom).gattDisplay())
+    }
+
+    @Test
+    fun gattHex_parsesBytesWithoutStrippingLeadingZeroes() {
+        assertEquals("00 FE 01", "0x00 fe\n01".toGattHexBytes()?.hexDump())
+        assertNull("0x0".toGattHexBytes())
+        assertNull("8G".toGattHexBytes())
+        assertEquals(20, GattWriteMode.WithoutResponse.valueLimit(23))
+        assertEquals(512, GattWriteMode.WithResponse.valueLimit(517))
+    }
+
+    @Test
     fun properties_includeAllSetFlags() {
         val characteristic = GattCharacteristic(UUID.randomUUID(), 0xff)
         assertEquals(

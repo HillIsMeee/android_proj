@@ -28,8 +28,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private val SettingsTitleFont = FontFamily(Font(R.font.petit_formal_script_regular))
 
 @Composable
 internal fun SettingsDrawer(
@@ -80,6 +86,8 @@ private fun SettingsOptions(
         Text(
             text = stringResource(R.string.settings),
             style = MaterialTheme.typography.headlineSmall,
+            fontFamily = if (language == AppLanguage.English) SettingsTitleFont else null,
+            fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(start = 12.dp, top = 14.dp, bottom = 22.dp)
         )
         SettingsSection(R.string.language) {
@@ -105,7 +113,9 @@ private fun SettingsSection(
     Column(modifier.fillMaxWidth().selectableGroup()) {
         Text(
             text = stringResource(title),
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.titleMedium,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 12.dp, bottom = 8.dp)
         )

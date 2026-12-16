@@ -12,8 +12,13 @@
         <item quantity="one">%1$d device</item>
         <item quantity="other">%1$d devices</item>
     </plurals>
-    <string name="scan_duration">Each scan lasts 30 seconds</string>
+    <string name="scan_count_summary">%1$s / %2$d total</string>
+    <string name="scan_duration">Each scan lasts %1$d minutes</string>
+    <string name="scan_notification_channel">Bluetooth scanning</string>
+    <string name="scan_notification_title">Scanning for Bluetooth devices</string>
     <string name="search_hint">No filter</string>
+    <string name="clear_filter">Clear filter</string>
+    <string name="filter_history">Filter history</string>
     <string name="empty_title">No devices found</string>
     <string name="empty_hint">Put your watch in advertising or pairing mode, then start a scan.</string>
     <string name="scanning_hint">Listening for Bluetooth advertisements from nearby devices…</string>
@@ -28,7 +33,6 @@
     <string name="enable_location">Enable location</string>
     <string name="scan_failed">Scan failed (error %1$d). Try again shortly.</string>
     <string name="scan_unavailable">Scanning is unavailable. Check Bluetooth and try again.</string>
-    <string name="unknown_device">Unnamed device</string>
     <string name="rssi">%1$d dBm</string>
     <string name="connectable">Connectable</string>
     <string name="not_connectable">Not connectable</string>
@@ -38,9 +42,8 @@
         <item quantity="other">%1$d packets</item>
     </plurals>
     <string name="advertised_services">Advertised service UUIDs</string>
-    <string name="raw_data">Latest advertisement · HEX</string>
+    <string name="raw_data">Raw advertising data</string>
     <string name="no_data">No data</string>
-    <string name="connect">Connect</string>
     <string name="disconnect">Disconnect</string>
     <string name="reconnect">Reconnect</string>
     <string name="cancel">Cancel</string>
