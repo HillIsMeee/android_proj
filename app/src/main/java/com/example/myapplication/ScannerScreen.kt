@@ -11,7 +11,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -27,6 +29,8 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.res.ResourcesCompat
 import com.example.myapplication.ui.theme.BluetoothGradient
 import com.example.myapplication.ui.theme.MyApplicationTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun ScannerScreen(
@@ -40,11 +44,16 @@ internal fun ScannerScreen(
     onScan: () -> Unit,
     onSettings: () -> Unit,
     onConnect: (Advertisement) -> Unit,
+    onViewServices: (Advertisement) -> Unit,
+    onRescan: () -> Unit = {},
     modifier: Modifier = Modifier,
     onOpenMenu: (() -> Unit)? = null,
     filterHistory: List<String> = emptyList(),
-    onFilterCommitted: (String) -> Unit = {}
+    onFilterCommitted: (String) -> Unit = {},
+    sortOrder: ScanSort = ScanSort.Discovery,
+    onSortSelected: (ScanSort) -> Unit = {}
 ) {
+    val contentInset = dimensionResource(R.dimen.scan_content_inset)
     val action = when {
         scanning -> R.string.stop_scan
         requirement == Requirement.Bluetooth -> R.string.enable_bluetooth
@@ -53,6 +62,20 @@ internal fun ScannerScreen(
     }
     val search = query.trim()
     val total by remember(results) { derivedStateOf { results.rows.size } }
+    val pinnedAddresses by remember(connections) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            connections.keys.filterTo(mutableSetOf()) { address ->
+                val state = connections[address]?.state
+                state == LinkState.Connected || state == LinkState.Discovering
+            }
+        }
+    }
+    val pinnedDevices by remember(results, pinnedAddresses, sortOrder) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            if (pinnedAddresses.isEmpty()) emptyList()
+            else sortOrder.sort(results.rows.mapNotNull { row -> row.report.takeIf { row.address in pinnedAddresses } }) { it }
+        }
+    }
     val filteredRows = remember(results, search) {
         // Forward signal updates to the adapter even when the matching row addresses stay the same.
         derivedStateOf(neverEqualPolicy()) {
@@ -63,6 +86,19 @@ internal fun ScannerScreen(
     val count by remember(filteredRows) {
         derivedStateOf(structuralEqualityPolicy()) { filteredRows.value.size }
     }
+    val visibleRows = remember(filteredRows, pinnedAddresses, sortOrder) {
+        derivedStateOf(neverEqualPolicy()) {
+            val rows = filteredRows.value
+            val unpinned = if (pinnedAddresses.isEmpty()) rows else rows.filterNot { it.address in pinnedAddresses }
+            sortOrder.sort(unpinned) { it.report }
+        }
+    }
+    val appContext = LocalContext.current.applicationContext
+    val companies by produceState(emptyMap<Int, String>(), appContext) {
+        value = withContext(Dispatchers.IO) { appContext.loadBluetoothCompanies() }
+    }
+    var rawAdvertisement by remember { mutableStateOf<Advertisement?>(null) }
+    val showRaw: (Advertisement) -> Unit = { rawAdvertisement = it }
     Column(modifier.fillMaxSize()) {
         Surface {
             Row(
@@ -70,6 +106,17 @@ internal fun ScannerScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 AppTitle(Modifier.weight(1f).padding(end = 8.dp))
+                IconButton(
+                    onClick = onRescan,
+                    enabled = requirement == Requirement.Ready,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_refresh),
+                        contentDescription = stringResource(R.string.rescan),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
                 Button(
                     onClick = onScan,
                     enabled = requirement != Requirement.Unsupported,
@@ -85,17 +132,26 @@ internal fun ScannerScreen(
         } else {
             HorizontalDivider(thickness = 2.dp)
         }
+        if (pinnedDevices.isNotEmpty()) {
+            val pinnedModifier = Modifier.fillMaxWidth().padding(horizontal = contentInset).padding(top = 14.dp)
+            if (pinnedDevices.size == 1) {
+                val detailsHeight = minOf(156.dp, LocalConfiguration.current.screenHeightDp.dp * 0.23f)
+                PinnedDeviceCard(pinnedDevices.single(), companies, onViewServices, showRaw, detailsHeight, pinnedModifier)
+            } else {
+                ConnectedDevicesGroup(pinnedDevices, onViewServices, pinnedModifier)
+            }
+        }
         if (total > 0 || query.isNotEmpty() || filterHistory.isNotEmpty()) {
             DeviceFilterField(
                 query = query,
                 history = filterHistory,
                 onQueryChange = onQueryChange,
                 onQueryCommitted = onFilterCommitted,
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp)
+                modifier = Modifier.fillMaxWidth().padding(horizontal = contentInset).padding(top = 14.dp)
             )
         }
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().padding(horizontal = contentInset, vertical = if (total > 0) 4.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -108,7 +164,11 @@ internal fun ScannerScreen(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
-            if (scanning) Caption(stringResource(R.string.scanning))
+            if (total > 0) {
+                ScanSortMenu(sortOrder, scanning, onSortSelected)
+            } else if (scanning) {
+                Caption(stringResource(R.string.scanning))
+            }
         }
         if (error != null) {
             Text(error.text(), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error)
@@ -123,10 +183,13 @@ internal fun ScannerScreen(
             }
             if (count == 0) Caption(stringResource(R.string.no_match), Modifier.padding(horizontal = 16.dp))
             DeviceList(
-                results, filteredRows, connections, requirement == Requirement.Ready, onConnect,
-                Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp)
+                results, visibleRows, connections, requirement == Requirement.Ready, onConnect, companies, showRaw, sortOrder,
+                modifier = Modifier.fillMaxWidth().weight(1f)
             )
         }
+    }
+    rawAdvertisement?.let { advertisement ->
+        RawAdvertisingDialog(advertisement, onDismiss = { rawAdvertisement = null })
     }
 }
 
@@ -237,7 +300,7 @@ private fun ScannerPreview() {
                     publish()
                 }
             },
-            emptyMap(), null, "", {}, {}, {}, {}
+            emptyMap(), null, "", {}, {}, {}, {}, {}
         )
     }
 }

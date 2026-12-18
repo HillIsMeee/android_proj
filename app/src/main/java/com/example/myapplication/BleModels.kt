@@ -167,6 +167,10 @@ internal val UUID.assignedName: String?
     }
 
 private val assignedNames = mapOf(
+    "6600" to "EA Debug",
+    "8800" to "EA Interface Service",
+    "9900" to "EA OTA",
+    "5500" to "EA Ble Factory",
     "1800" to "Generic Access",
     "1801" to "Generic Attribute",
     "1805" to "Current Time",

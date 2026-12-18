@@ -10,11 +10,24 @@
     <string name="theme_dark">深色</string>
     <string name="start_scan">扫描</string>
     <string name="stop_scan">停止</string>
+    <string name="rescan">重新扫描</string>
     <string name="scanning">正在扫描</string>
     <plurals name="scan_count">
         <item quantity="other">%1$d 个设备</item>
     </plurals>
     <string name="scan_count_summary">%1$s / 共 %2$d 个设备</string>
+    <string name="scan_connected_devices">已连接设备</string>
+    <string name="scan_sort_title">排序方式</string>
+    <string name="scan_sort_discovery">发现顺序</string>
+    <string name="scan_sort_default">默认</string>
+    <string name="scan_sort_signal">信号强度</string>
+    <string name="scan_sort_strongest">最强优先</string>
+    <string name="scan_sort_packets">广播次数</string>
+    <string name="scan_sort_most_packets">最多优先</string>
+    <string name="scan_sort_name">设备名称</string>
+    <string name="scan_sort_alphabetical" translatable="false">A–Z</string>
+    <string name="scan_sort_address">MAC 地址</string>
+    <string name="scan_sort_hex_order" translatable="false">0–9, A–F</string>
     <string name="scan_duration">每次扫描 %1$d 分钟</string>
     <string name="scan_notification_channel">蓝牙扫描</string>
     <string name="scan_notification_title">正在扫描蓝牙设备</string>

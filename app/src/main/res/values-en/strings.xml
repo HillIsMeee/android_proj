@@ -7,12 +7,23 @@
     <string name="theme_dark">Dark</string>
     <string name="start_scan">Scan</string>
     <string name="stop_scan">Stop</string>
+    <string name="rescan">Rescan</string>
     <string name="scanning">Scanning</string>
     <plurals name="scan_count">
         <item quantity="one">%1$d device</item>
         <item quantity="other">%1$d devices</item>
     </plurals>
     <string name="scan_count_summary">%1$s / %2$d total</string>
+    <string name="scan_connected_devices">Connected devices</string>
+    <string name="scan_sort_title">Sort by</string>
+    <string name="scan_sort_discovery">Discovery order</string>
+    <string name="scan_sort_default">Default</string>
+    <string name="scan_sort_signal">Signal strength</string>
+    <string name="scan_sort_strongest">Strongest first</string>
+    <string name="scan_sort_packets">Packet count</string>
+    <string name="scan_sort_most_packets">Highest first</string>
+    <string name="scan_sort_name">Device name</string>
+    <string name="scan_sort_address">MAC address</string>
     <string name="scan_duration">Each scan lasts %1$d minutes</string>
     <string name="scan_notification_channel">Bluetooth scanning</string>
     <string name="scan_notification_title">Scanning for Bluetooth devices</string>

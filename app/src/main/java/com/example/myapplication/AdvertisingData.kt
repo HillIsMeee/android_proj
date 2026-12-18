@@ -86,24 +86,41 @@ internal fun Advertisement.advertisingSummary(
     companies: Map<Int, String>,
     labelColor: Int
 ): CharSequence = SpannableStringBuilder().apply {
-    fun field(label: String, value: String) {
+    for (detail in advertisingDetails(resources, companies)) {
         if (isNotEmpty()) append('\n')
-        val start = length
-        append(label)
-        setSpan(ForegroundColorSpan(labelColor), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        append(": ").append(value)
+        detail.label?.let {
+            val start = length
+            append(it)
+            setSpan(ForegroundColorSpan(labelColor), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            append(": ")
+        }
+        append(detail.value)
     }
+}
 
+internal data class AdvertisingDetail(
+    val label: String?,
+    val value: String,
+    val field: AdvertisingField? = null,
+    val isMetadata: Boolean = false
+)
+
+internal fun Advertisement.advertisingDetails(
+    resources: Resources,
+    companies: Map<Int, String>
+): List<AdvertisingDetail> = buildList {
     val deviceTypeLabel = when (deviceType) {
         BluetoothDevice.DEVICE_TYPE_CLASSIC -> R.string.ad_classic
         BluetoothDevice.DEVICE_TYPE_DUAL -> R.string.ad_dual
         BluetoothDevice.DEVICE_TYPE_LE -> R.string.ad_le
         else -> null
     }
-    deviceTypeLabel?.let { field(resources.getString(R.string.ad_device_type), resources.getString(it)) }
+    deviceTypeLabel?.let {
+        add(AdvertisingDetail(resources.getString(R.string.ad_device_type), resources.getString(it), isMetadata = true))
+    }
     legacy?.let {
         val format = if (it) R.string.ad_legacy else R.string.ad_extended
-        field(resources.getString(R.string.ad_format), resources.getString(format))
+        add(AdvertisingDetail(resources.getString(R.string.ad_format), resources.getString(format), isMetadata = true))
     }
 
     val fields = raw?.parseAdvertisingFields().orEmpty()
@@ -116,16 +133,15 @@ internal fun Advertisement.advertisingSummary(
         } else {
             label
         }
-        field(qualifiedLabel, entry.summary(resources, companies))
+        add(AdvertisingDetail(qualifiedLabel, entry.summary(resources, companies), entry))
     }
     if (fields.none { !it.truncated && (it.type ?: 0) in 0x02..0x07 } && serviceUuids.isNotEmpty()) {
-        field(resources.getString(R.string.advertised_services), serviceUuids.joinToString("\n"))
+        add(AdvertisingDetail(resources.getString(R.string.advertised_services), serviceUuids.joinToString("\n")))
     }
     if (truncated) {
-        if (isNotEmpty()) append('\n')
-        append(resources.getString(R.string.ad_packet_truncated))
+        add(AdvertisingDetail(null, resources.getString(R.string.ad_packet_truncated)))
     }
-    if (isEmpty()) append(resources.getString(R.string.no_data))
+    if (isEmpty()) add(AdvertisingDetail(null, resources.getString(R.string.no_data)))
 }
 
 private fun AdvertisingField.summary(resources: Resources, companies: Map<Int, String>): String {
@@ -134,7 +150,10 @@ private fun AdvertisingField.summary(resources: Resources, companies: Map<Int, S
     if (truncated) return "${resources.getString(R.string.ad_field_truncated)} · ${hex.ifEmpty { empty }}"
 
     return when (type ?: 0) {
-        0x01 -> value.firstOrNull()?.let { resources.describeFlags(it.toInt() and 0xFF) }
+        0x01 -> value.firstOrNull()?.let {
+            val flags = it.toInt() and 0xFF
+            (resources.adFlagLabels(flags) + flags.adHex()).joinToString(" · ")
+        }
         0x08, 0x09 -> value.decodeToString().trimEnd('\u0000').ifEmpty { null }
         0x0A -> value.singleOrNull()?.let { resources.getString(R.string.ad_dbm, it.toInt()) }
         in 0x02..0x07, 0x14, 0x15, 0x1F -> {
@@ -161,13 +180,13 @@ private fun AdvertisingField.summary(resources: Resources, companies: Map<Int, S
     } ?: hex.ifEmpty { empty }
 }
 
-private fun ByteArray.previewHex(): String = if (size > 40) {
+internal fun ByteArray.previewHex(): String = if (size > 40) {
     copyOfRange(0, 40).hexDump() + " …"
 } else {
     hexDump()
 }
 
-private fun Resources.describeFlags(flags: Int): String {
+internal fun Resources.adFlagLabels(flags: Int): List<String> {
     val labels = listOf(
         R.string.ad_limited_discoverable,
         R.string.ad_general_discoverable,
@@ -175,8 +194,7 @@ private fun Resources.describeFlags(flags: Int): String {
         R.string.ad_bredr_controller,
         R.string.ad_bredr_host
     )
-    val active = labels.mapIndexedNotNull { bit, label ->
+    return labels.mapIndexedNotNull { bit, label ->
         if (flags and (1 shl bit) != 0) getString(label) else null
     }
-    return (active + flags.adHex()).joinToString(" · ")
 }

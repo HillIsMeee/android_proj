@@ -1,7 +1,12 @@
 package com.example.myapplication.ui.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import com.example.myapplication.R
+
+internal val MapleMonoFontFamily = FontFamily(Font(R.font.maple_mono_medium, weight = FontWeight.Medium))
 
 // Keep Material's text sizes and weights and resolve the family through Android's default typeface.
 internal val AppTypography = Typography().run {

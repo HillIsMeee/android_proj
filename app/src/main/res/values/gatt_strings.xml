@@ -17,6 +17,10 @@
     <string name="gatt_receive_history">接收记录</string>
     <string name="gatt_expand_received">展开接收记录</string>
     <string name="gatt_close_received">关闭接收记录</string>
+    <string name="gatt_pause_display">暂停显示</string>
+    <string name="gatt_resume_display">继续显示</string>
+    <string name="gatt_clear_received">清空接收记录</string>
+    <string name="gatt_display_paused">显示已暂停</string>
     <string name="gatt_waiting_for_data">等待接收数据…</string>
     <string name="gatt_sent">已发送</string>
     <string name="gatt_descriptors">描述符</string>

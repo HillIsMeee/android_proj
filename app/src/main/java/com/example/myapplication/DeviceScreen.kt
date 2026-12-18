@@ -23,6 +23,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.myapplication.ui.theme.MapleMonoFontFamily
 
 @Composable
 internal fun DeviceScreen(
@@ -126,7 +127,7 @@ internal fun DeviceScreen(
     receiveTarget?.let { id ->
         val transfer = connection.transfers[id]
         if (transfer != null) {
-            GattReceiveDialog(id, transfer.received, onDismiss = { receiveTarget = null })
+            GattReceiveDialog(id, transfer.received, onClear = transfer.received::clear, onDismiss = { receiveTarget = null })
         }
     }
     writeTarget?.let { id ->
@@ -252,6 +253,8 @@ private fun CharacteristicControls(
                             Text(
                                 value.ifEmpty { stringResource(R.string.gatt_empty_value) },
                                 style = MaterialTheme.typography.bodySmall,
+                                fontFamily = MapleMonoFontFamily,
+                                fontWeight = FontWeight.Medium,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )

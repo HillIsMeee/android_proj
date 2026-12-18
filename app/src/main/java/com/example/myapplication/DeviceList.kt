@@ -8,7 +8,6 @@ import android.graphics.drawable.ClipDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
-import android.util.AttributeSet
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
@@ -16,6 +15,7 @@ import android.view.ViewGroup
 import android.view.ViewStub
 import android.widget.Button
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.FontRes
 import androidx.compose.material3.ColorScheme
@@ -24,14 +24,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.isVisible
@@ -39,11 +41,8 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.example.myapplication.ui.theme.ConnectedDeviceGreen
 import kotlin.math.roundToInt
-
-private const val MAX_FLING_DP_PER_SECOND = 2800
 
 @Composable
 internal fun DeviceList(
@@ -52,14 +51,13 @@ internal fun DeviceList(
     connections: Map<String, Connection>,
     ready: Boolean,
     onConnect: (Advertisement) -> Unit,
+    companies: Map<Int, String>,
+    onShowRaw: (Advertisement) -> Unit,
+    sortOrder: ScanSort,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
-    val appContext = LocalContext.current.applicationContext
-    val companies by produceState(emptyMap<Int, String>(), appContext) {
-        value = withContext(Dispatchers.IO) { appContext.loadBluetoothCompanies() }
-    }
-    var rawAdvertisement by remember { mutableStateOf<Advertisement?>(null) }
+    val showRaw by rememberUpdatedState(onShowRaw)
     AndroidView(
         // AndroidView does not clip partially visible RecyclerView rows to its Compose bounds.
         modifier = modifier.clipToBounds(),
@@ -67,14 +65,19 @@ internal fun DeviceList(
             (LayoutInflater.from(context).inflate(R.layout.scan_device_list, null) as DeviceRecyclerView).apply {
                 id = R.id.device_list
                 layoutManager = LinearLayoutManager(context)
-                val deviceAdapter = DeviceAdapter(context, colors, onShowRaw = { rawAdvertisement = it })
+                val deviceAdapter = DeviceAdapter(context, colors, onShowRaw = { showRaw(it) })
                 adapter = deviceAdapter
                 itemAnimator = null
                 setHasFixedSize(true)
+                fun updateScrollState() {
+                    val scrolling = isFastScrolling || scrollState != RecyclerView.SCROLL_STATE_IDLE
+                    if (scrolling) deviceAdapter.cancelPrewarm(this)
+                    results.setScrolling(scrolling)
+                }
+                onFastScrollChanged = ::updateScrollState
                 addOnScrollListener(object : RecyclerView.OnScrollListener() {
                     override fun onScrollStateChanged(view: RecyclerView, newState: Int) {
-                        if (newState != RecyclerView.SCROLL_STATE_IDLE) deviceAdapter.cancelPrewarm(view)
-                        results.setScrolling(newState != RecyclerView.SCROLL_STATE_IDLE)
+                        updateScrollState()
                     }
                 })
             }
@@ -88,24 +91,46 @@ internal fun DeviceList(
             adapter.ready = ready
             adapter.onConnect = onConnect
             adapter.companies = companies
-            adapter.active = connections.filterValues { it.state != LinkState.Disconnected }.keys
-            adapter.submit(view, filteredRows.value)
+            adapter.connections = connections
+            view.scrollbar.setColors(colors.primary.toArgb(), colors.primaryContainer.toArgb(), colors.onPrimary.toArgb())
+            adapter.submit(view, filteredRows.value, sortOrder)
         }
     )
-    rawAdvertisement?.let { advertisement ->
-        RawAdvertisingDialog(advertisement, onDismiss = { rawAdvertisement = null })
-    }
 }
 
-internal class DeviceRecyclerView(context: Context, attrs: AttributeSet?) : RecyclerView(context, attrs) {
-    private val flingLimit = (MAX_FLING_DP_PER_SECOND * resources.displayMetrics.density).roundToInt()
-
-    init {
-        verticalScrollbarPosition = View.SCROLLBAR_POSITION_RIGHT
-    }
-
-    override fun fling(velocityX: Int, velocityY: Int): Boolean =
-        super.fling(velocityX, velocityY.coerceIn(-flingLimit, flingLimit))
+@Composable
+internal fun PinnedDeviceCard(
+    device: Advertisement,
+    companies: Map<Int, String>,
+    onViewServices: (Advertisement) -> Unit,
+    onShowRaw: (Advertisement) -> Unit,
+    detailsHeightLimit: Dp,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
+    val currentDevice by rememberUpdatedState(device)
+    val viewServices by rememberUpdatedState(onViewServices)
+    val showRaw by rememberUpdatedState(onShowRaw)
+    val detailsHeight = with(LocalDensity.current) { detailsHeightLimit.roundToPx() }
+    var expanded by remember(device.address) { mutableStateOf(false) }
+    AndroidView(
+        modifier = modifier,
+        factory = { context ->
+            LayoutInflater.from(context).inflate(R.layout.scan_device, null).apply {
+                layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                val holder = DeviceHolder(
+                    this, colors, context.loadDeviceTypeface(R.font.katibeh_regular), null,
+                    onShowRaw = { showRaw(it) }, pinned = true
+                )
+                tag = holder
+                findViewById<View>(R.id.device_header).setOnClickListener { expanded = !expanded }
+                holder.connect.setOnClickListener { viewServices(currentDevice) }
+            }
+        },
+        update = { view ->
+            (view.tag as DeviceHolder).bind(device, expanded, ready = true, companies, detailsHeight = detailsHeight)
+        }
+    )
 }
 
 private object ScanRowDiff : DiffUtil.ItemCallback<ScanRow>() {
@@ -123,18 +148,26 @@ private class DeviceAdapter(
     private val nameTypeface = context.loadDeviceTypeface(R.font.katibeh_regular)
     private val connectTypeface = context.loadDeviceTypeface(R.font.maple_mono_medium)
     private var submittedRows = emptyList<ScanRow>()
+    private var submittedSort = ScanSort.Discovery
+    private var scrollToTop = false
     private val expanded = mutableSetOf<String>()
     private var prewarm: Runnable? = null
     var ready = false
-    var active: Set<String> = emptySet()
+    var connections: Map<String, Connection> = emptyMap()
     var companies: Map<Int, String> = emptyMap()
     var onConnect: (Advertisement) -> Unit = {}
 
-    fun submit(view: RecyclerView, devices: List<ScanRow>) {
+    fun submit(view: RecyclerView, devices: List<ScanRow>, sortOrder: ScanSort) {
+        if (submittedSort != sortOrder) {
+            submittedSort = sortOrder
+            scrollToTop = true
+            if (currentList == devices) scrollToStart(view)
+        }
         if (devices != submittedRows) {
             submittedRows = devices
             val wasEmpty = currentList.isEmpty()
             submitList(devices) {
+                if (scrollToTop) scrollToStart(view)
                 if (wasEmpty && currentList.isNotEmpty()) prewarmRows(view)
             }
         }
@@ -143,6 +176,11 @@ private class DeviceAdapter(
             val position = holder.bindingAdapterPosition
             if (position != RecyclerView.NO_POSITION) bind(holder, position)
         }
+    }
+
+    private fun scrollToStart(view: RecyclerView) {
+        scrollToTop = false
+        if (itemCount > 0) view.scrollToPosition(0)
     }
 
     // Prepare a few spare rows between frames before the first fling needs them.
@@ -197,7 +235,7 @@ private class DeviceAdapter(
 
     private fun bind(holder: DeviceHolder, position: Int) {
         val row = getItem(position)
-        holder.bind(row.report, row.address in expanded, row.address in active, ready, companies)
+        holder.bind(row.report, row.address in expanded, ready, companies, connection = connections[row.address])
     }
 }
 
@@ -206,7 +244,8 @@ private class DeviceHolder(
     private val colors: ColorScheme,
     private val nameTypeface: Typeface?,
     private val connectTypeface: Typeface?,
-    private val onShowRaw: (Advertisement) -> Unit
+    private val onShowRaw: (Advertisement) -> Unit,
+    private val pinned: Boolean = false
 ) : RecyclerView.ViewHolder(view) {
     val connect: Button = view.findViewById(R.id.device_connect)
     private val defaultConnectTransformation = connect.transformationMethod
@@ -219,10 +258,29 @@ private class DeviceHolder(
     private val expand: ImageView = view.findViewById(R.id.expand)
     private val detailsStub: ViewStub = view.findViewById(R.id.advertising_data_stub)
     private var details: View? = null
+    private var pinnedDetails: PinnedAdvertisingDetails? = null
     private var displayedCompanies: Map<Int, String>? = null
     private var previous: Advertisement? = null
-    private var wasActive = false
+    private var buttonLabel = 0
+    private var buttonPending = false
+    private var connectionError: BleError? = null
+    private var errorLabel: TextView? = null
     private val resources = view.resources
+
+    private fun buttonBackground(pending: Boolean): RippleDrawable {
+        val density = resources.displayMetrics.density
+        val shape = GradientDrawable().apply {
+            if (pending) {
+                orientation = GradientDrawable.Orientation.TL_BR
+                setColors(intArrayOf(this@DeviceHolder.colors.primary.toArgb(), this@DeviceHolder.colors.primary.copy(alpha = 0.78f).toArgb()))
+            } else {
+                orientation = GradientDrawable.Orientation.TL_BR
+                setColors(intArrayOf(this@DeviceHolder.colors.secondaryContainer.toArgb(), this@DeviceHolder.colors.primaryContainer.toArgb()))
+            }
+            cornerRadius = 24 * density
+        }
+        return RippleDrawable(ColorStateList.valueOf(colors.primary.copy(alpha = 0.15f).toArgb()), shape, null)
+    }
 
     init {
         val density = resources.displayMetrics.density
@@ -238,10 +296,30 @@ private class DeviceHolder(
             }
             return RippleDrawable(ColorStateList.valueOf(colors.primary.copy(alpha = 0.15f).toArgb()), shape, null)
         }
-        view.background = background(colors.surface, 16)
-        connect.background = background(colors.secondaryContainer, 24, colors.primaryContainer)
+        val cardRadius = 16
+        view.background = background(colors.surface, cardRadius)
+        connect.background = buttonBackground(pending = false)
         connect.setTextColor(colors.onPrimaryContainer.toArgb())
         name.setTextColor(colors.onSurface.toArgb())
+        if (pinned) {
+            view.clipToOutline = true
+            view.isFocusable = false
+            val borderColor = colors.primary.copy(alpha = 0.55f).compositeOver(colors.surface)
+            // The foreground keeps the border visible over the details pane's background.
+            view.foreground = GradientDrawable().apply {
+                setColor(Color.Transparent.toArgb())
+                cornerRadius = cardRadius * density
+                setStroke(density.roundToInt().coerceAtLeast(1), borderColor.toArgb())
+            }
+            val size = (6 * density).roundToInt()
+            val indicator = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(ConnectedDeviceGreen.toArgb())
+                setBounds(0, 0, size, size)
+            }
+            name.compoundDrawablePadding = (6 * density).roundToInt()
+            name.setCompoundDrawablesRelative(null, null, indicator, null)
+        }
         listOf(address, rssi, status, count).forEach {
             it.typeface = Typeface.DEFAULT
             it.setTextColor(colors.onSurfaceVariant.toArgb())
@@ -256,7 +334,14 @@ private class DeviceHolder(
         signal.setImageDrawable(LayerDrawable(arrayOf(dim, ClipDrawable(bright, Gravity.LEFT, ClipDrawable.HORIZONTAL))))
     }
 
-    fun bind(device: Advertisement, expanded: Boolean, active: Boolean, ready: Boolean, companies: Map<Int, String>) {
+    fun bind(
+        device: Advertisement,
+        expanded: Boolean,
+        ready: Boolean,
+        companies: Map<Int, String>,
+        connection: Connection? = null,
+        detailsHeight: Int = 0
+    ) {
         val old = previous
         if (old == null || old.name != device.name) {
             val reportedName = device.name
@@ -273,19 +358,31 @@ private class DeviceHolder(
                 null -> R.string.unknown_connectability
             })
         }
-        if (old == null || wasActive != active) {
-            val typeface = if (active) null else connectTypeface
-            connect.typeface = typeface ?: Typeface.DEFAULT
-            connect.transformationMethod = if (active) defaultConnectTransformation else null
-            connect.textSize = if (typeface != null) 16f else 14f
-            connect.setText(if (active) R.string.view_services else R.string.connect)
-            wasActive = active
+        val pendingConnection = connection != null && connection.state != LinkState.Disconnected
+        val label = when {
+            pinned -> R.string.view_services
+            pendingConnection -> R.string.connecting
+            else -> R.string.connect
         }
-        val enabled = active || (ready && device.connectable != false)
+        if (label != buttonLabel) {
+            val typeface = connectTypeface.takeIf { label == R.string.connect || label == R.string.connecting }
+            connect.typeface = typeface ?: Typeface.DEFAULT
+            connect.transformationMethod = defaultConnectTransformation.takeIf { pinned }
+            connect.textSize = if (typeface != null) 16f else 14f
+            connect.setText(label)
+            buttonLabel = label
+        }
+        if (buttonPending != pendingConnection) {
+            connect.background = buttonBackground(pendingConnection)
+            connect.setTextColor(if (pendingConnection) colors.onPrimary.toArgb() else colors.onPrimaryContainer.toArgb())
+            buttonPending = pendingConnection
+        }
+        val enabled = pinned || (ready && !pendingConnection && device.connectable != false)
         if (connect.isEnabled != enabled) {
             connect.isEnabled = enabled
             connect.alpha = if (enabled) 1f else 0.42f
         }
+        bindConnectionError(connection?.error)
         if (old?.rssi != device.rssi) {
             signal.setImageLevel(((device.rssi + 100) / 10).coerceIn(1, 4) * 2500)
             rssi.text = resources.getString(R.string.rssi, device.rssi)
@@ -294,15 +391,50 @@ private class DeviceHolder(
             count.text = resources.getQuantityString(R.plurals.packets, device.count, device.count)
         }
         if (expanded) {
-            showDetails(device, old, companies)
+            if (pinned) {
+                val pane = pinnedDetails ?: PinnedAdvertisingDetails(itemView.context, colors) {
+                    previous?.let(onShowRaw)
+                }.also {
+                    it.isVisible = false
+                    (itemView as LinearLayout).addView(it, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    pinnedDetails = it
+                }
+                pane.heightLimit = detailsHeight
+                if (detailsChanged(pane, device, old, companies)) {
+                    pane.bind(device, companies, resetScroll = !pane.isVisible || old?.address != device.address)
+                }
+                pane.isVisible = true
+                expand.rotation = 180f
+            } else {
+                showDetails(device, old, companies)
+            }
         } else {
+            pinnedDetails?.isVisible = false
             details?.takeIf { it.isVisible }?.let {
                 it.isVisible = false
                 it.findViewById<TextView>(R.id.advertising_summary).text = null
-                expand.rotation = 0f
             }
+            expand.rotation = 0f
         }
         previous = device
+    }
+
+    private fun bindConnectionError(error: BleError?) {
+        if (connectionError == error) return
+        connectionError = error
+        if (error == null) {
+            errorLabel?.isVisible = false
+            return
+        }
+        val label = errorLabel ?: TextView(itemView.context).apply {
+            textSize = 12f
+            setTextColor(colors.error.toArgb())
+            setPadding(0, (6 * resources.displayMetrics.density).roundToInt(), 0, 0)
+            itemView.findViewById<LinearLayout>(R.id.device_header).addView(this)
+            errorLabel = this
+        }
+        label.text = error.code?.let { resources.getString(error.message, it) } ?: resources.getString(error.message)
+        label.isVisible = true
     }
 
     private fun showDetails(device: Advertisement, old: Advertisement?, companies: Map<Int, String>) {
@@ -314,20 +446,24 @@ private class DeviceHolder(
             }
             details = inflated
         }
-        // RSSI and packet counts can change without changing the contents of an advertisement.
-        if (!detailsView.isVisible || old == null || displayedCompanies !== companies ||
-            old.legacy != device.legacy || old.truncated != device.truncated || old.deviceType != device.deviceType ||
-            old.serviceUuids != device.serviceUuids || !old.raw.contentEquals(device.raw)
-        ) {
+        if (detailsChanged(detailsView, device, old, companies)) {
             detailsView.findViewById<TextView>(R.id.advertising_summary).text =
                 device.advertisingSummary(resources, companies, colors.primary.toArgb())
             detailsView.findViewById<Button>(R.id.advertising_raw).isVisible = device.raw?.isNotEmpty() == true
-            displayedCompanies = companies
         }
         if (!detailsView.isVisible) {
             detailsView.isVisible = true
             expand.rotation = 180f
         }
+    }
+
+    // RSSI and packet counts can change without changing the contents of an advertisement.
+    private fun detailsChanged(view: View, device: Advertisement, old: Advertisement?, companies: Map<Int, String>): Boolean {
+        val changed = !view.isVisible || old == null || displayedCompanies !== companies ||
+            old.legacy != device.legacy || old.truncated != device.truncated || old.deviceType != device.deviceType ||
+            old.serviceUuids != device.serviceUuids || !old.raw.contentEquals(device.raw)
+        displayedCompanies = companies
+        return changed
     }
 }
 

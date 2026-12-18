@@ -91,6 +91,34 @@ internal class BleScanSession(
         }
         val connected = connectedAddresses ?: return
         connectedAddresses = null
+        beginScan(owner, connected)
+    }
+
+    // Restarts an active scan in place so the foreground service is not torn down and recreated.
+    fun restart(connected: Set<String>) {
+        if (!scanning) {
+            requestStart(connected)
+            return
+        }
+        error = null
+        val owner = service
+        if (owner == null) {
+            // The foreground service has not attached yet; apply the new set when it does.
+            connectedAddresses = connected.toSet()
+            return
+        }
+        val radioFailure = stopRadio()
+        deadline = 0L
+        main.removeCallbacks(timeout)
+        main.removeCallbacks(publish)
+        if (radioFailure) {
+            fail(R.string.permission_denied)
+            return
+        }
+        beginScan(owner, connected)
+    }
+
+    private fun beginScan(owner: BleScanService, connected: Set<String>) {
         service = owner
         if (radio.requirement() != Requirement.Ready) {
             fail(R.string.scan_unavailable)
@@ -168,26 +196,32 @@ internal class BleScanSession(
     }
 
     fun stop() {
-        val listener = callback
         val owner = service
         connectedAddresses = null
         service = null
-        callback = null
         deadline = 0L
         scanning = false
         main.removeCallbacks(timeout)
         main.removeCallbacks(publish)
         results.publish(force = true)
-        if (listener != null) {
-            try {
-                radio.stop(listener)
-            } catch (_: SecurityException) {
-                error = BleError(R.string.permission_denied)
-            } catch (_: IllegalStateException) {
-                // Bluetooth was turned off during scanning.
-            }
-        }
+        if (stopRadio()) error = BleError(R.string.permission_denied)
         owner?.stopSelf()
+    }
+
+    // Returns true when Bluetooth access was revoked while stopping the scanner.
+    private fun stopRadio(): Boolean {
+        val listener = callback
+        callback = null
+        if (listener == null) return false
+        return try {
+            radio.stop(listener)
+            false
+        } catch (_: SecurityException) {
+            true
+        } catch (_: IllegalStateException) {
+            // Bluetooth was turned off during scanning.
+            false
+        }
     }
 
     private fun fail(message: Int) {

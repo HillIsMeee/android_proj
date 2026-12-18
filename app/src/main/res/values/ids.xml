@@ -1,3 +1,4 @@
 <resources>
     <item name="device_list" type="id" />
+    <item name="pinned_advertising_details" type="id" />
 </resources>

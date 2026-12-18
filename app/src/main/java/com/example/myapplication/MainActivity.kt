@@ -77,6 +77,7 @@ class MainActivity : ComponentActivity() {
             val activeTheme = if (darkTheme) AppTheme.Dark else AppTheme.Light
             MyApplicationTheme(darkTheme = darkTheme, dynamicColor = false) {
                 var query by rememberSaveable { mutableStateOf("") }
+                var sortOrder by rememberSaveable { mutableStateOf(ScanSort.Discovery) }
                 val filterHistory = remember { FilterHistory(getSharedPreferences("settings", Context.MODE_PRIVATE)) }
                 LifecycleEventEffect(Lifecycle.Event.ON_STOP) { filterHistory.record(query) }
                 val drawer = rememberDrawerState(DrawerValue.Closed)
@@ -120,6 +121,10 @@ class MainActivity : ComponentActivity() {
                                     filterHistory.record(query)
                                     if (ble.scanning) ble.stopScan() else requestScan()
                                 },
+                                onRescan = {
+                                    filterHistory.record(query)
+                                    ble.restartScan()
+                                },
                                 onSettings = {
                                     scanSettings.launch(
                                         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
@@ -128,12 +133,18 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onConnect = { device ->
                                     filterHistory.record(query)
-                                    ble.openDevice(device)
+                                    ble.connect(device)
+                                },
+                                onViewServices = { device ->
+                                    filterHistory.record(query)
+                                    ble.viewServices(device)
                                 },
                                 modifier = Modifier.padding(padding),
                                 onOpenMenu = openMenu,
                                 filterHistory = filterHistory.entries,
-                                onFilterCommitted = filterHistory::record
+                                onFilterCommitted = filterHistory::record,
+                                sortOrder = sortOrder,
+                                onSortSelected = { sortOrder = it }
                             )
                         } else {
                             DeviceScreen(
@@ -141,7 +152,7 @@ class MainActivity : ComponentActivity() {
                                 connection = ble.connections.getValue(device.address),
                                 onBack = ble::showScanner,
                                 onDisconnect = { ble.disconnect(device.address) },
-                                onReconnect = { ble.openDevice(device) },
+                                onReconnect = { ble.connect(device) },
                                 onRead = { ble.readCharacteristic(device.address, it) },
                                 onReceive = { id, enabled -> ble.setReceiving(device.address, id, enabled) },
                                 onWrite = { id, mode, bytes -> ble.writeCharacteristic(device.address, id, mode, bytes) },

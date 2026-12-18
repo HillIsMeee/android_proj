@@ -107,11 +107,23 @@ internal class BleViewModel(private val app: Application) : AndroidViewModel(app
 
     fun stopScan() = scan.stop()
 
-    fun openDevice(report: Advertisement) {
+    fun restartScan() {
+        refresh()
+        if (requirement != Requirement.Ready) return
+        links.keys.retainAll(clients.keys)
+        scan.restart(clients.keys)
+    }
+
+    fun viewServices(report: Advertisement) {
+        when (links[report.address]?.state) {
+            LinkState.Discovering, LinkState.Connected -> selected = report
+            else -> Unit
+        }
+    }
+
+    fun connect(report: Advertisement) {
         val address = report.address
-        if (report.connectable == false && address !in clients) return
-        selected = report
-        if (address in clients) return
+        if (address in clients || report.connectable == false) return
         refresh()
         if (requirement != Requirement.Ready) {
             links[address] = Connection(LinkState.Disconnected, error = BleError(R.string.radio_lost))
