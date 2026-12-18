@@ -28,4 +28,28 @@
     <string name="gatt_action_failed">无法执行此 GATT 操作。</string>
     <string name="gatt_action_status">GATT 操作失败（状态 %1$d）。</string>
     <string name="gatt_action_timeout">GATT 操作超时，请重新连接。</string>
+    <string name="ea_intf" translatable="false">EA_FUNC</string>
+    <string name="ea_intf_operation">操作类型</string>
+    <string name="ea_ops_error_log">错误日志</string>
+    <string name="ea_ops_mem_log">内存读取</string>
+    <string name="ea_ops_hr_log_on">心率日志开</string>
+    <string name="ea_ops_hr_log_off">心率日志关</string>
+    <string name="ea_ops_error_debug">错误调试</string>
+    <string name="ea_address">内存地址</string>
+    <string name="ea_address_hint">十六进制（如 0x20000000）或十进制</string>
+    <string name="ea_address_invalid">地址格式无效</string>
+    <string name="ea_length">读取长度（字节）</string>
+    <string name="ea_length_invalid">请输入 0–4294967295 的整数</string>
+    <string name="ea_send">发送请求</string>
+    <string name="ea_responses">响应</string>
+    <string name="ea_no_responses">暂无响应</string>
+    <string name="ea_clear">清空</string>
+    <string name="ea_response_meta">op %1$d · addr 0x%2$s · len %3$d</string>
+    <string name="ea_intf_id" translatable="false">id:35</string>
+    <string name="ea_confirm">确认</string>
+    <string name="ea_log_label" translatable="false">log :</string>
+    <string name="ea_eops" translatable="false">e_ops</string>
+    <string name="ea_eops_invalid">请输入有效的整数</string>
+    <string name="ea_expand_log">放大查看 log</string>
+    <string name="ea_close_log">关闭 log</string>
 </resources>

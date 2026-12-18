@@ -26,4 +26,24 @@
     <string name="gatt_action_failed">Could not perform the GATT operation.</string>
     <string name="gatt_action_status">GATT operation failed (status %1$d).</string>
     <string name="gatt_action_timeout">The GATT operation timed out. Reconnect to try again.</string>
+    <string name="ea_intf_operation">Operation</string>
+    <string name="ea_ops_error_log">Error Log</string>
+    <string name="ea_ops_mem_log">Memory Read</string>
+    <string name="ea_ops_hr_log_on">HR Log On</string>
+    <string name="ea_ops_hr_log_off">HR Log Off</string>
+    <string name="ea_ops_error_debug">Error Debug</string>
+    <string name="ea_address">Memory address</string>
+    <string name="ea_address_hint">Hex (e.g. 0x20000000) or decimal</string>
+    <string name="ea_address_invalid">Invalid address</string>
+    <string name="ea_length">Length (bytes)</string>
+    <string name="ea_length_invalid">Enter an integer from 0 to 4294967295</string>
+    <string name="ea_send">Send request</string>
+    <string name="ea_responses">Responses</string>
+    <string name="ea_no_responses">No responses yet</string>
+    <string name="ea_clear">Clear</string>
+    <string name="ea_response_meta">op %1$d · addr 0x%2$s · len %3$d</string>
+    <string name="ea_confirm">Confirm</string>
+    <string name="ea_eops_invalid">Enter a valid integer</string>
+    <string name="ea_expand_log">Expand log</string>
+    <string name="ea_close_log">Close log</string>
 </resources>

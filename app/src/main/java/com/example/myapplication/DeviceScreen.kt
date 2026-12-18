@@ -36,11 +36,16 @@ internal fun DeviceScreen(
     onReceive: (GattCharacteristicId, Boolean) -> Unit,
     onWrite: (GattCharacteristicId, GattWriteMode, ByteArray) -> Unit,
     modifier: Modifier = Modifier,
-    onOpenMenu: (() -> Unit)? = null
+    onOpenMenu: (() -> Unit)? = null,
+    eaResponses: List<EaDebugResponse> = emptyList(),
+    onOpenEaIntf: () -> Unit = {},
+    onEaSend: (GattCharacteristicId, EaDebugRequest) -> Unit = { _, _ -> },
+    onEaClear: () -> Unit = {}
 ) {
     val state = connection.state
     var writeTarget by remember(device.address, state) { mutableStateOf<GattCharacteristicId?>(null) }
     var receiveTarget by remember(device.address, state) { mutableStateOf<GattCharacteristicId?>(null) }
+    var eaIntfTarget by remember(device.address) { mutableStateOf<GattCharacteristicId?>(null) }
     val status = when (state) {
         LinkState.Connecting -> R.string.connecting
         LinkState.Discovering -> R.string.discovering
@@ -52,7 +57,8 @@ internal fun DeviceScreen(
         LinkState.Disconnected -> R.string.reconnect
         else -> R.string.disconnect
     }
-    Column(modifier.fillMaxSize()) {
+    Box(modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize()) {
         Surface {
             Row(
                 Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
@@ -118,11 +124,30 @@ internal fun DeviceScreen(
                     ServiceCard(
                         service, initiallyExpanded = index == 0, connection.pending, connection.transfers,
                         onRead = onRead, onReceive = onReceive, onOpenWrite = { writeTarget = it },
-                        onOpenHistory = { receiveTarget = it }
+                        onOpenHistory = { receiveTarget = it },
+                        onOpenEaIntf = { id ->
+                            onOpenEaIntf()
+                            eaIntfTarget = id
+                        }
                     )
                 }
             }
         }
+    }
+    // Keep the GATT screen composed underneath so its scroll position and expanded services survive.
+    eaIntfTarget?.let { id ->
+        EaIntfScreen(
+            device = device,
+            connection = connection,
+            characteristicId = id,
+            responses = eaResponses,
+            onBack = { eaIntfTarget = null },
+            onEnableReceive = { onReceive(id, true) },
+            onSend = { request -> onEaSend(id, request) },
+            onClear = onEaClear,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
     }
     receiveTarget?.let { id ->
         val transfer = connection.transfers[id]
@@ -158,6 +183,7 @@ private fun ServiceCard(
     onReceive: (GattCharacteristicId, Boolean) -> Unit,
     onOpenWrite: (GattCharacteristicId) -> Unit,
     onOpenHistory: (GattCharacteristicId) -> Unit,
+    onOpenEaIntf: (GattCharacteristicId) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var expanded by rememberSaveable(service.uuid, service.instanceId) { mutableStateOf(initiallyExpanded) }
@@ -189,7 +215,8 @@ private fun ServiceCard(
                     CharacteristicControls(
                         characteristic, transfers[id], enabled = pending == null, working = pending?.characteristic == id,
                         onRead = { onRead(id) }, onReceive = { onReceive(id, it) }, onOpenWrite = { onOpenWrite(id) },
-                        onOpenHistory = { onOpenHistory(id) },
+                        onOpenHistory = { onOpenHistory(id) }, isEaIntf = id.isEaIntf,
+                        onOpenEaIntf = { onOpenEaIntf(id) },
                         modifier = Modifier.fillMaxWidth().padding(14.dp)
                     )
                 }
@@ -208,6 +235,8 @@ private fun CharacteristicControls(
     onReceive: (Boolean) -> Unit,
     onOpenWrite: () -> Unit,
     onOpenHistory: () -> Unit,
+    isEaIntf: Boolean,
+    onOpenEaIntf: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val receiving = transfer?.receiving == true
@@ -281,6 +310,14 @@ private fun CharacteristicControls(
                 }
                 if (characteristic.writeModes.isNotEmpty()) {
                     TextButton(onClick = onOpenWrite, enabled = enabled) { Text(stringResource(R.string.gatt_send)) }
+                }
+                if (isEaIntf) {
+                    FilledTonalButton(
+                        onClick = onOpenEaIntf,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                    ) {
+                        Text(stringResource(R.string.ea_intf))
+                    }
                 }
                 if (working) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
             }

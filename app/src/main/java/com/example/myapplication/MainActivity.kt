@@ -157,7 +157,11 @@ class MainActivity : ComponentActivity() {
                                 onReceive = { id, enabled -> ble.setReceiving(device.address, id, enabled) },
                                 onWrite = { id, mode, bytes -> ble.writeCharacteristic(device.address, id, mode, bytes) },
                                 modifier = Modifier.padding(padding),
-                                onOpenMenu = openMenu
+                                onOpenMenu = openMenu,
+                                eaResponses = ble.eaResponses,
+                                onOpenEaIntf = { ble.openEaIntf(device.address) },
+                                onEaSend = { id, request -> ble.sendEaDebug(device.address, id, request) },
+                                onEaClear = ble::clearEaIntf
                             )
                         }
                     }

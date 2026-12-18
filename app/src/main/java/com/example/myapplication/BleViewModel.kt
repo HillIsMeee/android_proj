@@ -23,6 +23,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -66,6 +67,8 @@ internal class BleViewModel(private val app: Application) : AndroidViewModel(app
     private val links = mutableStateMapOf<String, Connection>()
     private val negotiatingMtu = mutableSetOf<BluetoothGatt>()
     private val deferredDiscovery = mutableSetOf<BluetoothGatt>()
+    private val eaParsers = mutableMapOf<String, EaIntfStream>()
+    private var eaAddress: String? = null
 
     val results: ScanResults get() = scan.results
     val scanning: Boolean get() = scan.scanning
@@ -75,6 +78,7 @@ internal class BleViewModel(private val app: Application) : AndroidViewModel(app
     var selected by mutableStateOf<Advertisement?>(null)
         private set
     val connections: Map<String, Connection> get() = links
+    val eaResponses = mutableStateListOf<EaDebugResponse>()
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = refresh()
@@ -130,6 +134,7 @@ internal class BleViewModel(private val app: Application) : AndroidViewModel(app
             return
         }
         links[address] = Connection(LinkState.Connecting)
+        eaParsers.remove(address)
         try {
             @Suppress("DEPRECATION") // This overload supports API 24 through 37.
             val gatt = scan.device(address)?.connectGatt(app, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
@@ -161,6 +166,23 @@ internal class BleViewModel(private val app: Application) : AndroidViewModel(app
             characteristic.properties and mode.property != 0 && bytes.size in 1..mode.valueLimit(connection.mtu) &&
                 gatt.sendValue(characteristic, mode, bytes)
         }
+    }
+
+    fun openEaIntf(address: String) {
+        if (eaAddress != address) {
+            eaAddress = address
+            eaResponses.clear()
+            eaParsers.remove(address)
+        }
+    }
+
+    fun clearEaIntf() {
+        eaResponses.clear()
+    }
+
+    fun sendEaDebug(address: String, id: GattCharacteristicId, request: EaDebugRequest) {
+        val frame = eaIntfFrame(EA_DEBUG_PB_ID, request.encodeProto())
+        writeCharacteristic(address, id, GattWriteMode.WithoutResponse, frame)
     }
 
     fun setReceiving(address: String, id: GattCharacteristicId, enabled: Boolean) {
@@ -269,6 +291,17 @@ internal class BleViewModel(private val app: Application) : AndroidViewModel(app
         if (clients[address] !== gatt) return
         val connection = links[address]?.takeIf { it.state == LinkState.Connected } ?: return
         val id = characteristic.operationId() ?: return
+        if (id.isEaIntf) {
+            val frames = eaParsers.getOrPut(address) { EaIntfStream() }.append(value)
+            if (address == eaAddress) {
+                frames.forEach { frame ->
+                    val response = frame.toDebugResponse() ?: return@forEach
+                    eaResponses.add(0, response)
+                    while (eaResponses.size > MAX_EA_RESPONSES) eaResponses.removeAt(eaResponses.lastIndex)
+                }
+            }
+            return
+        }
         val transfer = connection.transfers[id]
         if (transfer != null) {
             transfer.recordReceived(value)
@@ -408,6 +441,7 @@ internal class BleViewModel(private val app: Application) : AndroidViewModel(app
 
     fun disconnect(address: String, error: BleError? = null) {
         links[address] = Connection(LinkState.Disconnected, error = error)
+        eaParsers.remove(address)
         val gatt = clients.remove(address) ?: return
         negotiatingMtu.remove(gatt)
         deferredDiscovery.remove(gatt)
@@ -429,6 +463,8 @@ internal class BleViewModel(private val app: Application) : AndroidViewModel(app
         main.removeCallbacksAndMessages(null)
     }
 }
+
+private const val MAX_EA_RESPONSES = 50
 
 private fun BluetoothGatt.findCharacteristic(id: GattCharacteristicId): BluetoothGattCharacteristic? =
     services.firstOrNull { it.uuid == id.serviceUuid && it.instanceId == id.serviceInstance }
