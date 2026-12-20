@@ -103,9 +103,10 @@ internal fun ScannerScreen(
         Surface {
             Row(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AppTitle(Modifier.weight(1f).padding(end = 8.dp))
+                AppTitle(Modifier.weight(1f).padding(end = 4.dp))
                 IconButton(
                     onClick = onRescan,
                     enabled = requirement == Requirement.Ready,
@@ -114,13 +115,14 @@ internal fun ScannerScreen(
                     Icon(
                         painter = painterResource(R.drawable.ic_refresh),
                         contentDescription = stringResource(R.string.rescan),
+                        modifier = Modifier.size(24.dp),
                         tint = MaterialTheme.colorScheme.primary
                     )
                 }
                 Button(
                     onClick = onScan,
                     enabled = requirement != Requirement.Unsupported,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
                 ) {
                     Text(stringResource(action), maxLines = 1)
                 }

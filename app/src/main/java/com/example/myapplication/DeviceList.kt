@@ -119,7 +119,9 @@ internal fun PinnedDeviceCard(
             LayoutInflater.from(context).inflate(R.layout.scan_device, null).apply {
                 layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 val holder = DeviceHolder(
-                    this, colors, context.loadDeviceTypeface(R.font.katibeh_regular), null,
+                    this, colors,
+                    context.loadDeviceTypeface(R.font.katibeh_regular),
+                    context.loadDeviceTypeface(R.font.maple_mono_medium),
                     onShowRaw = { showRaw(it) }, pinned = true
                 )
                 tag = holder
@@ -365,10 +367,16 @@ private class DeviceHolder(
             else -> R.string.connect
         }
         if (label != buttonLabel) {
-            val typeface = connectTypeface.takeIf { label == R.string.connect || label == R.string.connecting }
+            val typeface = connectTypeface.takeIf {
+                label == R.string.connect || label == R.string.connecting || label == R.string.view_services
+            }
             connect.typeface = typeface ?: Typeface.DEFAULT
             connect.transformationMethod = defaultConnectTransformation.takeIf { pinned }
-            connect.textSize = if (typeface != null) 16f else 14f
+            connect.textSize = when {
+                label == R.string.view_services -> 14f
+                typeface != null -> 16f
+                else -> 14f
+            }
             connect.setText(label)
             buttonLabel = label
         }

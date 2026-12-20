@@ -23,6 +23,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.myapplication.ui.theme.DeepBlueButton
 import com.example.myapplication.ui.theme.MapleMonoFontFamily
 
 @Composable
@@ -40,12 +41,27 @@ internal fun DeviceScreen(
     eaResponses: List<EaDebugResponse> = emptyList(),
     onOpenEaIntf: () -> Unit = {},
     onEaSend: (GattCharacteristicId, EaDebugRequest) -> Unit = { _, _ -> },
-    onEaClear: () -> Unit = {}
+    onEaClear: () -> Unit = {},
+    factoryStates: Map<Int, FactoryItemState> = emptyMap(),
+    factoryDetails: Map<Int, String> = emptyMap(),
+    factoryLogs: List<FactoryLogEntry> = emptyList(),
+    factoryRunning: Boolean = false,
+    factoryActiveId: Int? = null,
+    onOpenFactory: (GattCharacteristicId) -> Unit = {},
+    onFactoryStart: (Int) -> Unit = {},
+    onFactoryStop: () -> Unit = {},
+    onFactoryRegister: () -> Unit = {},
+    onFactorySummary: () -> Unit = {},
+    onFactoryExit: () -> Unit = {},
+    onFactorySubmitManual: (Boolean) -> Unit = {},
+    onFactoryReset: () -> Unit = {},
+    onFactoryClearLog: () -> Unit = {}
 ) {
     val state = connection.state
     var writeTarget by remember(device.address, state) { mutableStateOf<GattCharacteristicId?>(null) }
     var receiveTarget by remember(device.address, state) { mutableStateOf<GattCharacteristicId?>(null) }
     var eaIntfTarget by remember(device.address) { mutableStateOf<GattCharacteristicId?>(null) }
+    var factoryTarget by remember(device.address) { mutableStateOf<GattCharacteristicId?>(null) }
     val status = when (state) {
         LinkState.Connecting -> R.string.connecting
         LinkState.Discovering -> R.string.discovering
@@ -78,8 +94,22 @@ internal fun DeviceScreen(
                     )
                     Caption(device.address)
                 }
-                OutlinedButton(onClick = if (state == LinkState.Disconnected) onReconnect else onDisconnect) {
-                    Text(stringResource(action))
+                OutlinedButton(
+                    onClick = if (state == LinkState.Disconnected) onReconnect else onDisconnect,
+                    colors = if (state == LinkState.Connecting) {
+                        ButtonDefaults.outlinedButtonColors()
+                    } else {
+                        ButtonDefaults.outlinedButtonColors(
+                            containerColor = DeepBlueButton,
+                            contentColor = Color.White
+                        )
+                    }
+                ) {
+                    if (state == LinkState.Connecting) {
+                        Text(stringResource(action))
+                    } else {
+                        Text(stringResource(action), fontFamily = MapleMonoFontFamily, fontWeight = FontWeight.Medium)
+                    }
                 }
                 if (onOpenMenu != null) SettingsMenuButton(onOpenMenu)
             }
@@ -128,6 +158,10 @@ internal fun DeviceScreen(
                         onOpenEaIntf = { id ->
                             onOpenEaIntf()
                             eaIntfTarget = id
+                        },
+                        onOpenFactory = { id ->
+                            onOpenFactory(id)
+                            factoryTarget = id
                         }
                     )
                 }
@@ -146,6 +180,32 @@ internal fun DeviceScreen(
             onSend = { request -> onEaSend(id, request) },
             onClear = onEaClear,
             modifier = Modifier.fillMaxSize()
+        )
+    }
+    factoryTarget?.let { id ->
+        FactoryScreen(
+            device = device,
+            connection = connection,
+            characteristicId = id,
+            states = factoryStates,
+            details = factoryDetails,
+            logs = factoryLogs,
+            running = factoryRunning,
+            activeId = factoryActiveId,
+            actions = FactoryActions(
+                start = onFactoryStart,
+                stop = onFactoryStop,
+                register = onFactoryRegister,
+                summary = onFactorySummary,
+                exit = onFactoryExit,
+                submitManual = onFactorySubmitManual,
+                reset = onFactoryReset,
+                clearLog = onFactoryClearLog
+            ),
+            onBack = { factoryTarget = null },
+            onEnableReceive = { onReceive(id, true) },
+            modifier = Modifier.fillMaxSize(),
+            onOpenMenu = onOpenMenu
         )
     }
     }
@@ -184,6 +244,7 @@ private fun ServiceCard(
     onOpenWrite: (GattCharacteristicId) -> Unit,
     onOpenHistory: (GattCharacteristicId) -> Unit,
     onOpenEaIntf: (GattCharacteristicId) -> Unit,
+    onOpenFactory: (GattCharacteristicId) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var expanded by rememberSaveable(service.uuid, service.instanceId) { mutableStateOf(initiallyExpanded) }
@@ -217,6 +278,8 @@ private fun ServiceCard(
                         onRead = { onRead(id) }, onReceive = { onReceive(id, it) }, onOpenWrite = { onOpenWrite(id) },
                         onOpenHistory = { onOpenHistory(id) }, isEaIntf = id.isEaIntf,
                         onOpenEaIntf = { onOpenEaIntf(id) },
+                        isFactory = id.isFactory,
+                        onOpenFactory = { onOpenFactory(id) },
                         modifier = Modifier.fillMaxWidth().padding(14.dp)
                     )
                 }
@@ -237,6 +300,8 @@ private fun CharacteristicControls(
     onOpenHistory: () -> Unit,
     isEaIntf: Boolean,
     onOpenEaIntf: () -> Unit,
+    isFactory: Boolean,
+    onOpenFactory: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val receiving = transfer?.receiving == true
@@ -317,6 +382,14 @@ private fun CharacteristicControls(
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                     ) {
                         Text(stringResource(R.string.ea_intf))
+                    }
+                }
+                if (isFactory) {
+                    FilledTonalButton(
+                        onClick = onOpenFactory,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                    ) {
+                        Text(stringResource(R.string.ea_fac))
                     }
                 }
                 if (working) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)

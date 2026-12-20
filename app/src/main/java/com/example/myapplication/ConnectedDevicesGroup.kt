@@ -44,10 +44,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.myapplication.ui.theme.ConnectedDeviceGreen
+import com.example.myapplication.ui.theme.MapleMonoFontFamily
 
 private const val MAX_VISIBLE_DEVICES = 3
 private val ConnectedDeviceNameFont = FontFamily(Font(R.font.katibeh_regular))
@@ -175,7 +177,13 @@ private fun CompactConnectedList(
                             ),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
                         ) {
-                            Text(stringResource(R.string.view_services).uppercase(), maxLines = 1)
+                            Text(
+                                stringResource(R.string.view_services).uppercase(),
+                                fontFamily = MapleMonoFontFamily,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 14.sp,
+                                maxLines = 1
+                            )
                         }
                     }
                 }

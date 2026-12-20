@@ -49,7 +49,7 @@ class EaIntfScreenTest {
         }
 
         compose.onNodeWithText(compose.activity.getString(R.string.ea_intf)).performClick()
-        compose.onNodeWithText("id:35").assertIsDisplayed()
+        compose.onNodeWithText("id35").assertIsDisplayed().performClick()
         compose.onNodeWithText(compose.activity.getString(R.string.ea_address))
             .performTextInput("0x20000000")
         compose.onNodeWithText(compose.activity.getString(R.string.ea_length)).performTextReplacement("16")

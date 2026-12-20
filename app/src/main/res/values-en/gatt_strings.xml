@@ -42,6 +42,10 @@
     <string name="ea_no_responses">No responses yet</string>
     <string name="ea_clear">Clear</string>
     <string name="ea_response_meta">op %1$d · addr 0x%2$s · len %3$d</string>
+    <string name="ea_favorite">Favorite</string>
+    <string name="ea_unfavorite">Remove from favorites</string>
+    <string name="ea_expand_item">Expand</string>
+    <string name="ea_collapse_item">Collapse</string>
     <string name="ea_confirm">Confirm</string>
     <string name="ea_eops_invalid">Enter a valid integer</string>
     <string name="ea_expand_log">Expand log</string>

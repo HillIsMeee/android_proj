@@ -173,6 +173,42 @@ private fun ByteArray.readVarint(start: Int): Pair<Long, Int>? {
     return null
 }
 
+// Printable entries on the EA_FUNC screen. Only PB8801 id 35 exists today; more ids will be added here.
+internal data class EaIntfEntry(
+    val key: String,
+    @param:StringRes val title: Int,
+    @param:StringRes val badge: Int
+)
+
+internal val eaIntfEntries = listOf(
+    EaIntfEntry("id35", R.string.ea_intf_id, R.string.ea_intf_pb)
+)
+
+// Favorites first, ordered by when they were favorited; the rest keep their original order.
+internal fun sortEaIntfEntries(entries: List<EaIntfEntry>, favorites: List<String>): List<EaIntfEntry> {
+    if (favorites.isEmpty()) return entries
+    val byKey = entries.associateBy { it.key }
+    val favoriteEntries = favorites.mapNotNull { byKey[it] }
+    val favoriteKeys = favoriteEntries.mapTo(HashSet()) { it.key }
+    return favoriteEntries + entries.filter { it.key !in favoriteKeys }
+}
+
+// Remembers favorited EA_FUNC entries and their favorite order across app restarts.
+internal class EaIntfFavorites(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val favoritesKey = "ea_intf_favorites"
+
+    val keys: List<String>
+        get() = prefs.getString(favoritesKey, null)?.split(',')?.filter { it.isNotBlank() } ?: emptyList()
+
+    fun toggle(entryKey: String): List<String> {
+        val current = keys
+        val updated = if (entryKey in current) current - entryKey else current + entryKey
+        prefs.edit { putString(favoritesKey, updated.joinToString(",")) }
+        return updated
+    }
+}
+
 // Remembers the last id 35 inputs per device across page visits and app restarts.
 internal class EaIntfInputStore(context: Context, address: String) {
     private val prefs = context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)

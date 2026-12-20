@@ -15,6 +15,7 @@ import android.bluetooth.BluetoothStatusCodes
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.location.LocationManager
@@ -22,6 +23,9 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -69,6 +73,20 @@ internal class BleViewModel(private val app: Application) : AndroidViewModel(app
     private val deferredDiscovery = mutableSetOf<BluetoothGatt>()
     private val eaParsers = mutableMapOf<String, EaIntfStream>()
     private var eaAddress: String? = null
+    private val factoryParsers = mutableMapOf<String, FactoryFrameParser>()
+    private val factoryText: FactoryTextProvider = AndroidFactoryText(app)
+    private val factoryTimeFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
+    private val factoryWrites = ArrayDeque<FactoryWrite>()
+    private var flushingFactoryWrites = false
+    private var factoryAddress: String? = null
+    private var factoryRunner: FactoryRunner? = null
+    private val factoryTick = object : Runnable {
+        override fun run() {
+            val runner = factoryRunner ?: return
+            runner.tick()
+            if (runner.running) main.postDelayed(this, 100L)
+        }
+    }
 
     val results: ScanResults get() = scan.results
     val scanning: Boolean get() = scan.scanning
@@ -79,6 +97,13 @@ internal class BleViewModel(private val app: Application) : AndroidViewModel(app
         private set
     val connections: Map<String, Connection> get() = links
     val eaResponses = mutableStateListOf<EaDebugResponse>()
+    val factoryStates = mutableStateMapOf<Int, FactoryItemState>()
+    val factoryDetails = mutableStateMapOf<Int, String>()
+    val factoryLogs = mutableStateListOf<FactoryLogEntry>()
+    var factoryRunning by mutableStateOf(false)
+        private set
+    var factoryActiveId by mutableStateOf<Int?>(null)
+        private set
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = refresh()
@@ -135,6 +160,8 @@ internal class BleViewModel(private val app: Application) : AndroidViewModel(app
         }
         links[address] = Connection(LinkState.Connecting)
         eaParsers.remove(address)
+        factoryParsers.remove(address)
+        factoryWrites.removeAll { it.address == address }
         try {
             @Suppress("DEPRECATION") // This overload supports API 24 through 37.
             val gatt = scan.device(address)?.connectGatt(app, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
@@ -178,6 +205,141 @@ internal class BleViewModel(private val app: Application) : AndroidViewModel(app
 
     fun clearEaIntf() {
         eaResponses.clear()
+    }
+
+    fun openFactory(address: String, id: GattCharacteristicId) {
+        if (factoryAddress == address && factoryRunner != null) return
+        if (factoryAddress != address) {
+            factoryRunner?.let { previous ->
+                if (previous.running) previous.stop()
+            }
+            factoryWrites.clear()
+            main.removeCallbacks(factoryTick)
+            factoryAddress = address
+        }
+        factoryParsers.remove(address)
+        factoryLogs.clear()
+        factoryStates.clear()
+        factoryDetails.clear()
+        factoryRunning = false
+        factoryActiveId = null
+        val runner = FactoryRunner(
+            texts = factoryText,
+            send = { frame -> sendFactoryFrame(address, id, frame) },
+            nowMs = { SystemClock.uptimeMillis() },
+            onChanged = { syncFactory() },
+            onLog = { kind, text, rawText -> addFactoryLog(kind, text, rawText) }
+        )
+        factoryRunner = runner
+        syncFactory()
+    }
+
+    fun startFactoryItem(id: Int) {
+        factoryRunner?.runOne(id)
+    }
+
+    fun stopFactory() {
+        factoryRunner?.stop()
+    }
+
+    fun factoryRegister() {
+        factoryRunner?.requestRegister()
+    }
+
+    fun factorySummary() {
+        factoryRunner?.requestSummary()
+    }
+
+    fun factoryExit() {
+        factoryRunner?.requestExit()
+    }
+
+    fun submitFactoryManual(passed: Boolean) {
+        factoryRunner?.submitManual(passed)
+    }
+
+    fun clearFactoryLog() {
+        factoryLogs.clear()
+    }
+
+    fun resetFactory() {
+        factoryRunner?.reset()
+        factoryLogs.clear()
+        addFactoryLog(FactoryLogKind.Info, factoryText.text(R.string.factory_log_reset))
+    }
+
+    private fun syncFactory() {
+        val runner = factoryRunner ?: return
+        factoryItems.forEach { item ->
+            factoryStates[item.id] = runner.stateOf(item.id)
+            factoryDetails[item.id] = runner.detailOf(item.id)
+        }
+        val wasRunning = factoryRunning
+        val nowRunning = runner.running
+        if (factoryRunning != nowRunning) factoryRunning = nowRunning
+        if (factoryActiveId != runner.currentItemId) factoryActiveId = runner.currentItemId
+        if (nowRunning && !wasRunning) {
+            main.removeCallbacks(factoryTick)
+            main.postDelayed(factoryTick, 100L)
+        } else if (!nowRunning && wasRunning) {
+            main.removeCallbacks(factoryTick)
+        }
+    }
+
+    private fun sendFactoryFrame(address: String, id: GattCharacteristicId, frame: ByteArray) {
+        factoryWrites.addLast(FactoryWrite(address, id, frame))
+        flushFactoryWrites()
+    }
+
+    private fun flushFactoryWrites() {
+        if (flushingFactoryWrites) return
+        flushingFactoryWrites = true
+        try {
+            while (factoryWrites.isNotEmpty()) {
+                val next = factoryWrites.first()
+                val connection = links[next.address]
+                if (connection == null || connection.state != LinkState.Connected) {
+                    factoryWrites.removeFirst()
+                    continue
+                }
+                if (connection.pending != null) return
+                factoryWrites.removeFirst()
+                writeCharacteristic(next.address, next.id, GattWriteMode.WithoutResponse, next.bytes)
+                if (links[next.address]?.pending != null) return
+            }
+        } finally {
+            flushingFactoryWrites = false
+        }
+    }
+
+    private fun addFactoryLog(kind: FactoryLogKind, text: String, rawText: String? = null) {
+        if (factoryLogs.size >= MAX_FACTORY_LOGS) factoryLogs.removeAt(0)
+        factoryLogs.add(FactoryLogEntry(factoryTimeFormat.format(Date()), kind, text, rawText))
+    }
+
+    private fun logFactoryFrame(frame: FactoryFrame) {
+        val item = factoryItemByBegin[frame.cmd] ?: factoryItemByEnd[frame.cmd]
+        val head: String
+        val desc: String
+        if (item != null && frame.cmd == item.beginCmd && frame.status == FACTORY_STATUS_NO) {
+            head = FACTORY_STATUS_NO + "  " + factoryText.text(R.string.factory_detail_no_item)
+            desc = ""
+        } else {
+            val statusName = factoryText.statusName(frame.status)
+            head = if (frame.status.isNotEmpty()) "${frame.status}  $statusName" else statusName
+            desc = if (item != null) factoryText.describeData(item.id, frame.data) else ""
+        }
+        val message = buildString {
+            append("◀ ")
+            append(frame.cmd)
+            append("  ")
+            append(head)
+            if (desc.isNotEmpty()) {
+                append("  ")
+                append(desc)
+            }
+        }
+        addFactoryLog(FactoryLogKind.Rx, message, factoryAsciiText(frame.raw))
     }
 
     fun sendEaDebug(address: String, id: GattCharacteristicId, request: EaDebugRequest) {
@@ -272,6 +434,7 @@ internal class BleViewModel(private val app: Application) : AndroidViewModel(app
         )
         links[address] = connection.copy(pending = null, transfers = connection.transfers + (operation.characteristic to updated))
         if (deferredDiscovery.remove(gatt)) discover(gatt)
+        flushFactoryWrites()
     }
 
     private fun characteristicResult(
@@ -301,6 +464,17 @@ internal class BleViewModel(private val app: Application) : AndroidViewModel(app
                 }
             }
             return
+        }
+        if (id.isFactory) {
+            val frames = factoryParsers.getOrPut(address) { FactoryFrameParser() }.append(value)
+            if (address == factoryAddress) {
+                frames.forEach { frame ->
+                    if (factoryRunner != null) {
+                        logFactoryFrame(frame)
+                        factoryRunner?.handleFrame(frame)
+                    }
+                }
+            }
         }
         val transfer = connection.transfers[id]
         if (transfer != null) {
@@ -442,6 +616,12 @@ internal class BleViewModel(private val app: Application) : AndroidViewModel(app
     fun disconnect(address: String, error: BleError? = null) {
         links[address] = Connection(LinkState.Disconnected, error = error)
         eaParsers.remove(address)
+        factoryParsers.remove(address)
+        factoryWrites.removeAll { it.address == address }
+        if (address == factoryAddress) {
+            main.removeCallbacks(factoryTick)
+            factoryRunner?.onDisconnected()
+        }
         val gatt = clients.remove(address) ?: return
         negotiatingMtu.remove(gatt)
         deferredDiscovery.remove(gatt)
@@ -459,12 +639,49 @@ internal class BleViewModel(private val app: Application) : AndroidViewModel(app
 
     override fun onCleared() {
         app.unregisterReceiver(receiver)
+        main.removeCallbacks(factoryTick)
         clients.keys.toList().forEach { disconnect(it) }
         main.removeCallbacksAndMessages(null)
     }
 }
 
 private const val MAX_EA_RESPONSES = 50
+private const val MAX_FACTORY_LOGS = 1000
+
+private data class FactoryWrite(val address: String, val id: GattCharacteristicId, val bytes: ByteArray)
+
+// ViewModel outlives language changes, so resolve strings with the app's selected language context.
+private class AndroidFactoryText(private val app: Application) : FactoryTextProvider {
+    private var cachedTag: String? = null
+    private var cachedContext: Context? = null
+
+    private fun context(): Context {
+        val language = AppLanguage.load(app)
+        if (cachedContext == null || cachedTag != language.tag) {
+            val configuration = Configuration(app.resources.configuration)
+            language.applyTo(configuration)
+            cachedContext = app.createConfigurationContext(configuration)
+            cachedTag = language.tag
+        }
+        return cachedContext!!
+    }
+
+    override fun itemName(item: FactoryTestItem): String = context().getString(item.name)
+
+    override fun statusName(status: String): String = context().getString(
+        when (status) {
+            FACTORY_STATUS_OK -> R.string.factory_status_pass
+            FACTORY_STATUS_NO -> R.string.factory_status_fail
+            FACTORY_STATUS_ER -> R.string.factory_status_er
+            else -> R.string.factory_status_none
+        }
+    )
+
+    override fun text(id: Int, vararg args: Any): String = context().getString(id, *args)
+
+    override fun describeData(itemId: Int, data: ByteArray): String =
+        formatFactoryData(itemId, data, this)
+}
 
 private fun BluetoothGatt.findCharacteristic(id: GattCharacteristicId): BluetoothGattCharacteristic? =
     services.firstOrNull { it.uuid == id.serviceUuid && it.instanceId == id.serviceInstance }

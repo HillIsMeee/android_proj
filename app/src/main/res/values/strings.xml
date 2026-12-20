@@ -64,7 +64,7 @@
     <string name="reconnect">重新连接</string>
     <string name="cancel">取消</string>
     <string name="back">返回扫描列表</string>
-    <string name="view_services">查看服务</string>
+    <string name="view_services">服务</string>
     <string name="connecting">正在连接…</string>
     <string name="discovering">已连接，正在发现 GATT 服务…</string>
     <string name="connected">已连接</string>

@@ -161,7 +161,21 @@ class MainActivity : ComponentActivity() {
                                 eaResponses = ble.eaResponses,
                                 onOpenEaIntf = { ble.openEaIntf(device.address) },
                                 onEaSend = { id, request -> ble.sendEaDebug(device.address, id, request) },
-                                onEaClear = ble::clearEaIntf
+                                onEaClear = ble::clearEaIntf,
+                                factoryStates = ble.factoryStates,
+                                factoryDetails = ble.factoryDetails,
+                                factoryLogs = ble.factoryLogs,
+                                factoryRunning = ble.factoryRunning,
+                                factoryActiveId = ble.factoryActiveId,
+                                onOpenFactory = { id -> ble.openFactory(device.address, id) },
+                                onFactoryStart = ble::startFactoryItem,
+                                onFactoryStop = ble::stopFactory,
+                                onFactoryRegister = ble::factoryRegister,
+                                onFactorySummary = ble::factorySummary,
+                                onFactoryExit = ble::factoryExit,
+                                onFactorySubmitManual = ble::submitFactoryManual,
+                                onFactoryReset = ble::resetFactory,
+                                onFactoryClearLog = ble::clearFactoryLog
                             )
                         }
                     }

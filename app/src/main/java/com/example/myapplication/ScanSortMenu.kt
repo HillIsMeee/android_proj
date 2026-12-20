@@ -45,14 +45,18 @@ internal fun ScanSortMenu(
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             FilledIconButton(
                 onClick = { expanded = true },
-                modifier = Modifier.size(44.dp),
-                shape = RoundedCornerShape(9.dp),
+                modifier = Modifier.size(36.dp),
+                shape = RoundedCornerShape(8.dp),
                 colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = if (expanded) colors.primary else colors.primaryContainer,
                     contentColor = if (expanded) colors.onPrimary else colors.onPrimaryContainer
                 )
             ) {
-                Icon(painterResource(R.drawable.ic_sort), stringResource(R.string.scan_sort_title))
+                Icon(
+                    painterResource(R.drawable.ic_sort),
+                    stringResource(R.string.scan_sort_title),
+                    modifier = Modifier.size(20.dp)
+                )
             }
             if (scanning) Caption(stringResource(R.string.scanning))
         }

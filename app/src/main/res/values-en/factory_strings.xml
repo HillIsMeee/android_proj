@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="factory_ready">Ready</string>
+    <string name="factory_register">Register</string>
+    <string name="factory_summary">Summary</string>
+    <string name="factory_exit">Exit</string>
+    <string name="factory_items_title">Test items</string>
+    <string name="factory_items_summary">%1$d items · %2$d pass</string>
+    <string name="factory_start">Start</string>
+    <string name="factory_pause">Pause</string>
+    <string name="factory_reset">Reset</string>
+    <string name="factory_clear_log">Clear log</string>
+    <string name="factory_log_title">Live log</string>
+    <string name="factory_show_hex">Show raw packets (HEX)</string>
+    <string name="factory_auto_scroll">Auto scroll</string>
+    <string name="factory_log_empty">No log yet</string>
+    <string name="factory_tag_manual">Manual</string>
+    <string name="factory_tag_long_run">Long run</string>
+    <string name="factory_expand_item">Expand</string>
+    <string name="factory_collapse_item">Collapse</string>
+
+    <string name="factory_item_gsensor">Gsensor</string>
+    <string name="factory_item_motor">Motor</string>
+    <string name="factory_item_hr_black">HR-Black</string>
+    <string name="factory_item_hr_gray">HR-Gray</string>
+    <string name="factory_item_hr_air">HR-Air</string>
+    <string name="factory_item_hr_live">HR-Live</string>
+    <string name="factory_item_lcd">LED</string>
+    <string name="factory_item_key">Key</string>
+    <string name="factory_item_aging">Aging</string>
+    <string name="factory_item_rest">Stewing</string>
+
+    <string name="factory_state_not_run">Not run</string>
+    <string name="factory_state_running">Running</string>
+    <string name="factory_state_awaiting_manual">Awaiting</string>
+    <string name="factory_state_pass">Pass</string>
+    <string name="factory_state_fail">Fail</string>
+    <string name="factory_state_timeout">Timeout</string>
+    <string name="factory_state_unsupported">None</string>
+
+    <string name="factory_status_pass">Pass</string>
+    <string name="factory_status_fail">Fail</string>
+    <string name="factory_status_er">Fail (ER/timeout)</string>
+    <string name="factory_status_none">No status</string>
+
+    <string name="factory_detail_sent">Sent…</string>
+    <string name="factory_detail_waiting_manual">Awaiting manual judgment</string>
+    <string name="factory_detail_started">Started</string>
+    <string name="factory_detail_no_item">Device lacks this item</string>
+    <string name="factory_detail_host_timeout">Host wait timeout</string>
+    <string name="factory_detail_manual_pass">Manual: pass</string>
+    <string name="factory_detail_manual_fail">Manual: fail</string>
+    <string name="factory_detail_disconnected">Disconnected</string>
+    <string name="factory_detail_stopped">Stopped</string>
+    <string name="factory_detail_er">ER(timeout/error) %1$s</string>
+    <string name="factory_hint_key">Press the watch button 2 times</string>
+
+    <string name="factory_long_run_title">Long-run item</string>
+    <string name="factory_long_run_message">%1$s runs for a long time. Do not run other items meanwhile.\n\nStart now?</string>
+    <string name="factory_long_run_confirm">Start</string>
+
+    <string name="factory_data_gsensor">x=%1$d y=%2$d z=%3$d  cmp x=%4$d y=%5$d z=%6$d</string>
+    <string name="factory_data_heart_block">threshold=%1$d green0=%2$d red0=%3$d ir0=%4$d green1=%5$d red1=%6$d ir1=%7$d</string>
+    <string name="factory_data_heart_air">offset=%1$d,%2$d base=%3$d,%4$d air_diff=%5$d</string>
+    <string name="factory_data_heart_live">cloth_diff=%1$d</string>
+    <string name="factory_data_key">%1$d presses</string>
+    <string name="factory_data_long_run">%1$s / %2$s elapsed</string>
+    <string name="factory_data_raw">Raw %1$s</string>
+
+    <string name="factory_log_retest">=== Retest: %1$s ===</string>
+    <string name="factory_log_item">--- %1$s ---</string>
+    <string name="factory_log_busy">A flow is running, stop it first</string>
+    <string name="factory_log_register_reply">Register reply: %1$s</string>
+    <string name="factory_log_bitmap">Supported item bitmap: 0x%1$s (%2$d items)</string>
+    <string name="factory_log_query_no_bitmap">Query reply has no bitmap: %1$s</string>
+    <string name="factory_log_summary_reply">Summary reply: %1$s</string>
+    <string name="factory_log_exit_reply">Exit factory mode reply: %1$s</string>
+    <string name="factory_log_item_done">%1$s: %2$s</string>
+    <string name="factory_log_unsupported">%1$s: device lacks this item, skipped</string>
+    <string name="factory_log_stopped">Flow stopped</string>
+    <string name="factory_log_stopped_result">%1$s stopped: %2$s %3$s</string>
+    <string name="factory_log_unrelated">Unrelated frame: %1$s status=%2$s</string>
+    <string name="factory_log_non_current">Frame not for current item: %1$s status=%2$s</string>
+    <string name="factory_log_host_timeout">%1$s host fallback timeout</string>
+    <string name="factory_log_manual_receipt">%1$s receipt: %2$s</string>
+    <string name="factory_log_reset">=== Reset: all items back to Not run, log cleared ===</string>
+</resources>

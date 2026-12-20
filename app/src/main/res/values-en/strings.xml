@@ -59,7 +59,7 @@
     <string name="reconnect">Reconnect</string>
     <string name="cancel">Cancel</string>
     <string name="back">Back to scanner</string>
-    <string name="view_services">View services</string>
+    <string name="view_services">Services</string>
     <string name="connecting">Connecting…</string>
     <string name="discovering">Connected. Discovering GATT services…</string>
     <string name="connected">Connected</string>

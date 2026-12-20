@@ -82,4 +82,16 @@ class EaIntfTest {
         assertEquals(1, frames.size)
         assertArrayEquals(ByteArray(0), frames.single().payload)
     }
+
+    @Test
+    fun favorites_arePinnedInFavoriteOrderAndOthersKeepOriginalOrder() {
+        val a = EaIntfEntry("a", R.string.ea_intf_id, R.string.ea_intf_pb)
+        val b = EaIntfEntry("b", R.string.ea_intf_id, R.string.ea_intf_pb)
+        val c = EaIntfEntry("c", R.string.ea_intf_id, R.string.ea_intf_pb)
+        val entries = listOf(a, b, c)
+        assertEquals(listOf(a, b, c), sortEaIntfEntries(entries, emptyList()))
+        assertEquals(listOf(c, a, b), sortEaIntfEntries(entries, listOf("c")))
+        assertEquals(listOf(c, a, b), sortEaIntfEntries(entries, listOf("c", "a")))
+        assertEquals(listOf(c, a, b), sortEaIntfEntries(entries, listOf("c", "missing", "a")))
+    }
 }

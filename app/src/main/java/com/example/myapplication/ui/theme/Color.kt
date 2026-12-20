@@ -11,6 +11,7 @@ private val SkyBlue = Color(0xFF71CBF7)
 private val BloomBlue = Color(0xFF4791EC)
 internal val BluetoothGradient = Brush.linearGradient(listOf(IceCyan, SkyBlue, BloomBlue))
 internal val ConnectedDeviceGreen = Color(0xFF159968)
+internal val DeepBlueButton = Color(0xFF1D4E89)
 
 internal val PearlLight = lightColorScheme(
     primary = Color(0xFF1765C5),

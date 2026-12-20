@@ -92,7 +92,10 @@ internal class FastScrollbar(
                 gesture = Gesture(event.getPointerId(0), event.x, event.y)
                 view.parent?.requestDisallowInterceptTouchEvent(true)
                 onPress()
-                view.postDelayed(startDrag, ViewConfiguration.getLongPressTimeout().toLong())
+                view.postDelayed(
+                    startDrag,
+                    minOf(ViewConfiguration.getLongPressTimeout().toLong(), DRAG_ACTIVATION_TIMEOUT_MS)
+                )
             }
         }
         val press = gesture ?: return false
@@ -180,4 +183,9 @@ internal class FastScrollbar(
     }
 
     private data class Drag(val metrics: Metrics, val fraction: Float, val startY: Float)
+
+    private companion object {
+        // Shorter than the system long-press timeout so the scrollbar starts dragging sooner.
+        const val DRAG_ACTIVATION_TIMEOUT_MS = 200L
+    }
 }

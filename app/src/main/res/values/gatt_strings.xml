@@ -29,6 +29,7 @@
     <string name="gatt_action_status">GATT 操作失败（状态 %1$d）。</string>
     <string name="gatt_action_timeout">GATT 操作超时，请重新连接。</string>
     <string name="ea_intf" translatable="false">EA_FUNC</string>
+    <string name="ea_fac" translatable="false">EA_FAC</string>
     <string name="ea_intf_operation">操作类型</string>
     <string name="ea_ops_error_log">错误日志</string>
     <string name="ea_ops_mem_log">内存读取</string>
@@ -45,7 +46,13 @@
     <string name="ea_no_responses">暂无响应</string>
     <string name="ea_clear">清空</string>
     <string name="ea_response_meta">op %1$d · addr 0x%2$s · len %3$d</string>
-    <string name="ea_intf_id" translatable="false">id:35</string>
+    <string name="ea_intf_id" translatable="false">id35</string>
+    <string name="ea_intf_pb" translatable="false">PB8801</string>
+    <string name="ea_summary" translatable="false">e_ops %1$s · addr %2$s · len %3$s</string>
+    <string name="ea_favorite">收藏</string>
+    <string name="ea_unfavorite">取消收藏</string>
+    <string name="ea_expand_item">展开</string>
+    <string name="ea_collapse_item">折叠</string>
     <string name="ea_confirm">确认</string>
     <string name="ea_log_label" translatable="false">log :</string>
     <string name="ea_eops" translatable="false">e_ops</string>

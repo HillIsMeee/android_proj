@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="factory_title" translatable="false">FACTORY</string>
+    <string name="factory_ready">就绪</string>
+    <string name="factory_register">注册</string>
+    <string name="factory_summary">汇总</string>
+    <string name="factory_exit">退出</string>
+    <string name="factory_items_title">测试项目</string>
+    <string name="factory_items_summary">%1$d 项 · %2$d 通过</string>
+    <string name="factory_start">开始</string>
+    <string name="factory_pause">暂停</string>
+    <string name="factory_reset">重置</string>
+    <string name="factory_clear_log">清空日志</string>
+    <string name="factory_log_title">实时日志</string>
+    <string name="factory_show_hex">显示原始报文 (HEX)</string>
+    <string name="factory_auto_scroll">自动滚动</string>
+    <string name="factory_log_empty">暂无日志</string>
+    <string name="factory_tag_manual">人工</string>
+    <string name="factory_tag_long_run">长跑</string>
+    <string name="factory_expand_item">展开</string>
+    <string name="factory_collapse_item">折叠</string>
+
+    <string name="factory_item_gsensor">Gsensor</string>
+    <string name="factory_item_motor">马达</string>
+    <string name="factory_item_hr_black">心率-黑块</string>
+    <string name="factory_item_hr_gray">心率-灰块</string>
+    <string name="factory_item_hr_air">心率-对空</string>
+    <string name="factory_item_hr_live">心率-活体</string>
+    <string name="factory_item_lcd">段码屏</string>
+    <string name="factory_item_key">按键</string>
+    <string name="factory_item_aging">老化</string>
+    <string name="factory_item_rest">静置</string>
+
+    <string name="factory_state_not_run">未测</string>
+    <string name="factory_state_running">进行中</string>
+    <string name="factory_state_awaiting_manual">待判定</string>
+    <string name="factory_state_pass">通过</string>
+    <string name="factory_state_fail">失败</string>
+    <string name="factory_state_timeout">超时</string>
+    <string name="factory_state_unsupported">无</string>
+
+    <string name="factory_status_pass">通过</string>
+    <string name="factory_status_fail">失败</string>
+    <string name="factory_status_er">失败(ER/超时)</string>
+    <string name="factory_status_none">无状态</string>
+
+    <string name="factory_detail_sent">已下发…</string>
+    <string name="factory_detail_waiting_manual">等待人工判定</string>
+    <string name="factory_detail_started">已启动</string>
+    <string name="factory_detail_no_item">设备无该测试项</string>
+    <string name="factory_detail_host_timeout">上位机等待超时</string>
+    <string name="factory_detail_manual_pass">人工判定: 通过</string>
+    <string name="factory_detail_manual_fail">人工判定: 不通过</string>
+    <string name="factory_detail_disconnected">连接已断开</string>
+    <string name="factory_detail_stopped">已停止</string>
+    <string name="factory_detail_er">ER(超时/异常) %1$s</string>
+    <string name="factory_hint_key">请在手表上按 2 次按键</string>
+
+    <string name="factory_long_run_title">长跑项</string>
+    <string name="factory_long_run_message">%1$s 需要长时间运行，期间不要跑其他项。\n\n确认启动？</string>
+    <string name="factory_long_run_confirm">启动</string>
+
+    <string name="factory_data_gsensor">x=%1$d y=%2$d z=%3$d  比较值x=%4$d 比较值y=%5$d 比较值z=%6$d</string>
+    <string name="factory_data_heart_block">阈值=%1$d green0=%2$d red0=%3$d ir0=%4$d green1=%5$d red1=%6$d ir1=%7$d</string>
+    <string name="factory_data_heart_air">offset=%1$d,%2$d base=%3$d,%4$d air_diff=%5$d</string>
+    <string name="factory_data_heart_live">cloth_diff=%1$d</string>
+    <string name="factory_data_key">已按 %1$d 次</string>
+    <string name="factory_data_long_run">已跑 %1$s / %2$s</string>
+    <string name="factory_data_raw">原始 %1$s</string>
+
+    <string name="factory_log_retest">=== 单项重测: %1$s ===</string>
+    <string name="factory_log_item">--- %1$s ---</string>
+    <string name="factory_log_busy">流程进行中, 请先停止</string>
+    <string name="factory_log_register_reply">注册应答: %1$s</string>
+    <string name="factory_log_bitmap">设备支持项位图: 0x%1$s (%2$d 项)</string>
+    <string name="factory_log_query_no_bitmap">查项应答没带位图: %1$s</string>
+    <string name="factory_log_summary_reply">汇总应答: %1$s</string>
+    <string name="factory_log_exit_reply">退出厂测模式应答: %1$s</string>
+    <string name="factory_log_item_done">%1$s: %2$s</string>
+    <string name="factory_log_unsupported">%1$s: 设备无该测试项, 已跳过</string>
+    <string name="factory_log_stopped">流程已停止</string>
+    <string name="factory_log_stopped_result">%1$s 已停止: %2$s %3$s</string>
+    <string name="factory_log_unrelated">收到无关帧: %1$s 状态=%2$s</string>
+    <string name="factory_log_non_current">收到非当前帧: %1$s 状态=%2$s</string>
+    <string name="factory_log_host_timeout">%1$s 上位机兜底超时</string>
+    <string name="factory_log_manual_receipt">%1$s 回执: %2$s</string>
+    <string name="factory_log_reset">=== 已重置: 测试项全部回到未测, 日志已清空 ===</string>
+</resources>
