@@ -15,6 +15,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.res.painterResource
@@ -39,8 +40,10 @@ internal fun DeviceScreen(
     modifier: Modifier = Modifier,
     onOpenMenu: (() -> Unit)? = null,
     eaResponses: List<EaDebugResponse> = emptyList(),
+    eaRespond: EaRespond? = null,
     onOpenEaIntf: () -> Unit = {},
     onEaSend: (GattCharacteristicId, EaDebugRequest) -> Unit = { _, _ -> },
+    onEaSyncTime: (GattCharacteristicId, EaSyncTimeRequest) -> Unit = { _, _ -> },
     onEaClear: () -> Unit = {},
     factoryStates: Map<Int, FactoryItemState> = emptyMap(),
     factoryDetails: Map<Int, String> = emptyMap(),
@@ -73,8 +76,14 @@ internal fun DeviceScreen(
         LinkState.Disconnected -> R.string.reconnect
         else -> R.string.disconnect
     }
+    val overlayVisible = eaIntfTarget != null || factoryTarget != null
     Box(modifier.fillMaxSize()) {
-    Column(Modifier.fillMaxSize()) {
+    Column(
+        Modifier.fillMaxSize().drawWithContent {
+            // Keep this screen composed underneath, but skip drawing it while an overlay covers it.
+            if (!overlayVisible) drawContent()
+        }
+    ) {
         Surface {
             Row(
                 Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
@@ -150,7 +159,10 @@ internal fun DeviceScreen(
                     }
                 }
                 if (connection.services.isEmpty()) item { Caption(stringResource(R.string.no_services)) }
-                itemsIndexed(connection.services) { index, service ->
+                itemsIndexed(
+                    connection.services,
+                    key = { _, service -> service.instanceId * 31 + service.uuid.hashCode() }
+                ) { index, service ->
                     ServiceCard(
                         service, initiallyExpanded = index == 0, connection.pending, connection.transfers,
                         onRead = onRead, onReceive = onReceive, onOpenWrite = { writeTarget = it },
@@ -175,9 +187,11 @@ internal fun DeviceScreen(
             connection = connection,
             characteristicId = id,
             responses = eaResponses,
+            respond = eaRespond,
             onBack = { eaIntfTarget = null },
             onEnableReceive = { onReceive(id, true) },
             onSend = { request -> onEaSend(id, request) },
+            onSyncTime = { request -> onEaSyncTime(id, request) },
             onClear = onEaClear,
             modifier = Modifier.fillMaxSize()
         )

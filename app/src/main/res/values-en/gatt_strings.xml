@@ -47,6 +47,16 @@
     <string name="ea_expand_item">Expand</string>
     <string name="ea_collapse_item">Collapse</string>
     <string name="ea_confirm">Confirm</string>
+    <string name="ea_sync_time_badge">Sync Time</string>
+    <string name="ea_sync_current">Current time</string>
+    <string name="ea_sync_hour24">24-hour clock</string>
+    <string name="ea_sync_zone">Time zone</string>
+    <string name="ea_sync_button">Sync time</string>
+    <string name="ea_sync_edit_title">Set custom time</string>
+    <string name="ea_sync_edit_button">Set time</string>
+    <string name="ea_picker_confirm">OK</string>
+    <string name="ea_sync_success">Time synced</string>
+    <string name="ea_sync_failed">Sync failed (%1$d)</string>
     <string name="ea_eops_invalid">Enter a valid integer</string>
     <string name="ea_expand_log">Expand log</string>
     <string name="ea_close_log">Close log</string>

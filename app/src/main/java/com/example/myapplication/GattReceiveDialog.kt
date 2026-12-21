@@ -52,7 +52,8 @@ internal fun GattReceiveDialog(
 ) {
     var frozenRecords by remember(id) { mutableStateOf<List<String>?>(null) }
     val paused = frozenRecords != null
-    val displayedRecords = frozenRecords ?: received.toList()
+    // Avoid copying the whole history for every received packet; LazyColumn reads indices lazily.
+    val displayedRecords: List<String> = frozenRecords ?: received
     val count = displayedRecords.size
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (count - 1).coerceAtLeast(0))
     var previousCount by remember { mutableIntStateOf(0) }

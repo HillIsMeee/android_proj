@@ -69,6 +69,9 @@ internal fun DeviceList(
                 adapter = deviceAdapter
                 itemAnimator = null
                 setHasFixedSize(true)
+                // Keep recently unbound rows ready so flings do not inflate and lay out every frame.
+                setItemViewCacheSize(8)
+                recycledViewPool.setMaxRecycledViews(0, 10)
                 fun updateScrollState() {
                     val scrolling = isFastScrolling || scrollState != RecyclerView.SCROLL_STATE_IDLE
                     if (scrolling) deviceAdapter.cancelPrewarm(this)
@@ -149,6 +152,7 @@ private class DeviceAdapter(
 ) : ListAdapter<ScanRow, DeviceHolder>(ScanRowDiff) {
     private val nameTypeface = context.loadDeviceTypeface(R.font.katibeh_regular)
     private val connectTypeface = context.loadDeviceTypeface(R.font.maple_mono_medium)
+    private val inflater = LayoutInflater.from(context)
     private var submittedRows = emptyList<ScanRow>()
     private var submittedSort = ScanSort.Discovery
     private var scrollToTop = false
@@ -192,7 +196,7 @@ private class DeviceAdapter(
         val pool = view.recycledViewPool
         val task = object : Runnable {
             override fun run() {
-                val target = (itemCount - view.childCount).coerceIn(0, 4)
+                val target = (itemCount - view.childCount).coerceIn(0, 8)
                 if (!view.isAttachedToWindow || view.scrollState != RecyclerView.SCROLL_STATE_IDLE ||
                     pool.getRecycledViewCount(rowType) >= target
                 ) {
@@ -213,7 +217,7 @@ private class DeviceAdapter(
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): DeviceHolder {
-        val view = LayoutInflater.from(parent.context).inflate(R.layout.scan_device, parent, false)
+        val view = inflater.inflate(R.layout.scan_device, parent, false)
         val holder = DeviceHolder(view, colors, nameTypeface, connectTypeface, onShowRaw)
         view.setOnClickListener {
             val position = holder.bindingAdapterPosition
@@ -263,6 +267,10 @@ private class DeviceHolder(
     private var pinnedDetails: PinnedAdvertisingDetails? = null
     private var displayedCompanies: Map<Int, String>? = null
     private var previous: Advertisement? = null
+    private var previousConnection: Connection? = null
+    private var previousExpanded = false
+    private var previousReady = false
+    private var previousDetailsHeight = 0
     private var buttonLabel = 0
     private var buttonPending = false
     private var connectionError: BleError? = null
@@ -345,6 +353,12 @@ private class DeviceHolder(
         detailsHeight: Int = 0
     ) {
         val old = previous
+        // Skip rows whose inputs did not change. Scan publications rebind every visible row,
+        // but usually only a subset of them received packets.
+        if (old === device && previousConnection === connection && previousExpanded == expanded &&
+            previousReady == ready && previousDetailsHeight == detailsHeight &&
+            (!expanded || displayedCompanies === companies)
+        ) return
         if (old == null || old.name != device.name) {
             val reportedName = device.name
             val typeface = if (reportedName != null) nameTypeface else null
@@ -425,6 +439,10 @@ private class DeviceHolder(
             expand.rotation = 0f
         }
         previous = device
+        previousConnection = connection
+        previousExpanded = expanded
+        previousReady = ready
+        previousDetailsHeight = detailsHeight
     }
 
     private fun bindConnectionError(error: BleError?) {

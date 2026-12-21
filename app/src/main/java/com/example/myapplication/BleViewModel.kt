@@ -97,6 +97,8 @@ internal class BleViewModel(private val app: Application) : AndroidViewModel(app
         private set
     val connections: Map<String, Connection> get() = links
     val eaResponses = mutableStateListOf<EaDebugResponse>()
+    var eaRespond by mutableStateOf<EaRespond?>(null)
+        private set
     val factoryStates = mutableStateMapOf<Int, FactoryItemState>()
     val factoryDetails = mutableStateMapOf<Int, String>()
     val factoryLogs = mutableStateListOf<FactoryLogEntry>()
@@ -199,12 +201,14 @@ internal class BleViewModel(private val app: Application) : AndroidViewModel(app
         if (eaAddress != address) {
             eaAddress = address
             eaResponses.clear()
+            eaRespond = null
             eaParsers.remove(address)
         }
     }
 
     fun clearEaIntf() {
         eaResponses.clear()
+        eaRespond = null
     }
 
     fun openFactory(address: String, id: GattCharacteristicId) {
@@ -347,6 +351,11 @@ internal class BleViewModel(private val app: Application) : AndroidViewModel(app
         writeCharacteristic(address, id, GattWriteMode.WithoutResponse, frame)
     }
 
+    fun sendEaSyncTime(address: String, id: GattCharacteristicId, request: EaSyncTimeRequest) {
+        val frame = eaIntfFrame(EA_SYNC_TIME_PB_ID, request.encodeProto())
+        writeCharacteristic(address, id, GattWriteMode.WithoutResponse, frame)
+    }
+
     fun setReceiving(address: String, id: GattCharacteristicId, enabled: Boolean) {
         val active = links[address]?.transfers?.get(id)?.receiving == true
         if (active == enabled) return
@@ -458,9 +467,13 @@ internal class BleViewModel(private val app: Application) : AndroidViewModel(app
             val frames = eaParsers.getOrPut(address) { EaIntfStream() }.append(value)
             if (address == eaAddress) {
                 frames.forEach { frame ->
-                    val response = frame.toDebugResponse() ?: return@forEach
-                    eaResponses.add(0, response)
-                    while (eaResponses.size > MAX_EA_RESPONSES) eaResponses.removeAt(eaResponses.lastIndex)
+                    frame.toDebugResponse()?.let { response ->
+                        eaResponses.add(0, response)
+                        while (eaResponses.size > MAX_EA_RESPONSES) eaResponses.removeAt(eaResponses.lastIndex)
+                    }
+                    frame.toRespond()?.let { response ->
+                        if (response.requestId == EA_SYNC_TIME_PB_ID) eaRespond = response
+                    }
                 }
             }
             return

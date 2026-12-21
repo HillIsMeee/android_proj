@@ -11,6 +11,7 @@ import android.bluetooth.le.ScanSettings
 import android.content.Intent
 import android.os.Build
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
 import android.os.SystemClock
 import androidx.annotation.VisibleForTesting
@@ -18,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -44,11 +46,18 @@ internal class BleScanSession(
     private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime
 ) {
     private val main = Handler(Looper.getMainLooper())
+    private val mainLooper = Looper.getMainLooper()
     private val scope = CoroutineScope(Dispatchers.Main.immediate)
     private val deviceInfoDispatcher = Dispatchers.IO.limitedParallelism(2)
-    private val devices = mutableMapOf<String, BluetoothDevice>()
+    // Scan callbacks are delivered on the main thread below API 31, so row aggregation runs here.
+    private val resultHandler = Handler(
+        HandlerThread("ble-scan-results").apply { start() }.looper
+    )
+    private val resultLock = Any()
+    private val devices = ConcurrentHashMap<String, BluetoothDevice>()
     private var connectedAddresses: Set<String>? = null
     private var service: BleScanService? = null
+    @Volatile
     private var callback: ScanCallback? = null
     private var deadline = 0L
 
@@ -126,40 +135,37 @@ internal class BleScanSession(
         }
 
         val listener = object : ScanCallback() {
-            override fun onScanResult(callbackType: Int, result: ScanResult) {
-                if (callback !== this) return
-                val device = result.device
-                val address = device.address
-                val firstReport = devices.put(address, device) == null
-                val record = result.scanRecord
-                val name = record?.deviceName?.takeIf { it.isNotBlank() }
-                results.record(Advertisement(
-                    address = address,
-                    name = name,
-                    rssi = result.rssi,
-                    connectable = if (Build.VERSION.SDK_INT >= 26) result.isConnectable else null,
-                    serviceUuids = record?.serviceUuids.orEmpty(),
-                    raw = record?.bytes,
-                    legacy = Build.VERSION.SDK_INT < 26 || result.isLegacy,
-                    truncated = Build.VERSION.SDK_INT >= 26 && result.dataStatus == ScanResult.DATA_TRUNCATED
-                ))
-                if (firstReport) updateDeviceInfo(device, address, name, this)
-            }
+            override fun onScanResult(callbackType: Int, result: ScanResult) = dispatch(result)
 
             override fun onBatchScanResults(results: MutableList<ScanResult>) {
-                results.forEach { onScanResult(ScanSettings.CALLBACK_TYPE_ALL_MATCHES, it) }
+                results.forEach { result -> dispatch(result) }
             }
 
             override fun onScanFailed(errorCode: Int) {
                 if (callback !== this) return
-                stop()
-                error = BleError(R.string.scan_failed, errorCode)
+                main.post {
+                    if (callback === this) {
+                        stop()
+                        error = BleError(R.string.scan_failed, errorCode)
+                    }
+                }
+            }
+
+            private fun dispatch(result: ScanResult) {
+                if (callback !== this) return
+                if (Looper.myLooper() == mainLooper) {
+                    resultHandler.post { processScanResult(result, this) }
+                } else {
+                    processScanResult(result, this)
+                }
             }
         }
         try {
-            results.reset(connected)
-            devices.keys.retainAll(connected)
-            callback = listener
+            synchronized(resultLock) {
+                results.reset(connected)
+                devices.keys.filter { it !in connected }.forEach(devices::remove)
+                callback = listener
+            }
             if (!radio.start(listener)) {
                 fail(R.string.scan_unavailable)
                 return
@@ -203,15 +209,19 @@ internal class BleScanSession(
         scanning = false
         main.removeCallbacks(timeout)
         main.removeCallbacks(publish)
+        val radioFailure = stopRadio()
         results.publish(force = true)
-        if (stopRadio()) error = BleError(R.string.permission_denied)
+        if (radioFailure) error = BleError(R.string.permission_denied)
         owner?.stopSelf()
     }
 
     // Returns true when Bluetooth access was revoked while stopping the scanner.
     private fun stopRadio(): Boolean {
-        val listener = callback
-        callback = null
+        val listener = synchronized(resultLock) {
+            val current = callback
+            callback = null
+            current
+        }
         if (listener == null) return false
         return try {
             radio.stop(listener)
@@ -227,6 +237,30 @@ internal class BleScanSession(
     private fun fail(message: Int) {
         stop()
         error = BleError(message)
+    }
+
+    // Runs off the main thread so bursts of scan packets cannot stall touch or scrolling.
+    private fun processScanResult(result: ScanResult, listener: ScanCallback) {
+        val device = result.device
+        val address = device.address
+        val record = result.scanRecord
+        val name = record?.deviceName?.takeIf { it.isNotBlank() }
+        val firstReport = synchronized(resultLock) {
+            if (callback !== listener) return
+            val first = devices.put(address, device) == null
+            results.recordFields(
+                address = address,
+                name = name,
+                rssi = result.rssi,
+                connectable = if (Build.VERSION.SDK_INT >= 26) result.isConnectable else null,
+                serviceUuids = record?.serviceUuids.orEmpty(),
+                raw = record?.bytes,
+                legacy = Build.VERSION.SDK_INT < 26 || result.isLegacy,
+                truncated = Build.VERSION.SDK_INT >= 26 && result.dataStatus == ScanResult.DATA_TRUNCATED
+            )
+            first
+        }
+        if (firstReport) updateDeviceInfo(device, address, name, listener)
     }
 
     private fun updateDeviceInfo(device: BluetoothDevice, address: String, name: String?, listener: ScanCallback) {
